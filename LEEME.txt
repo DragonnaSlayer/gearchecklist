@@ -1,0 +1,83 @@
+GEAR CHECKLIST — LEEME
+======================
+
+QUÉ ES
+Un mod para Forge 47.4.10 (Minecraft 1.20.1) que lleva la checklist de tu equipo:
+armaduras, herramientas, armas, escudos y Curios. Se marca sola cuando tienes un ítem,
+y tú puedes editar cualquier ítem a mano.
+
+
+PARTE 1 — OBTENER EL JAR (sin instalar nada)
+
+1. Crea una cuenta gratis en github.com si no tienes.
+2. Arriba a la derecha pulsa "+" y luego "New repository". Ponle de nombre
+   gearchecklist y pulsa "Create repository".
+3. Descomprime gearchecklist-completo.zip en tu computadora. Verás la carpeta
+   gearchecklist con varios archivos y carpetas dentro.
+4. Entra a esa carpeta y selecciona TODO lo que hay dentro (no la carpeta misma):
+   Ctrl+A en Windows, Cmd+A en Mac.
+5. En la página de tu repositorio pulsa "uploading an existing file" (o "Add file"
+   y luego "Upload files") y arrastra la selección. Cuando termine de subir, pulsa
+   "Commit changes".
+   Nota: la carpeta .github es oculta. Si no aparece al seleccionar, en Windows
+   activa "Elementos ocultos" en el Explorador (pestaña Vista).
+6. Pulsa la pestaña "Actions". Verás "Build jar" trabajando. Espera 5 a 10 minutos
+   hasta que tenga una palomita verde.
+7. Entra a esa ejecución (clic en su nombre). Hasta abajo, en "Artifacts", descarga
+   "gearchecklist-jar". Se baja un zip; dentro está gearchecklist-0.1.0.jar.
+   Ese es tu mod.
+
+
+PARTE 2 — INSTALARLO
+
+Copia gearchecklist-0.1.0.jar a la carpeta mods de tu modpack, junto a los demás mods,
+y arranca con Forge 47.4.10.
+
+Curios no es obligatorio. Sin Curios el mod funciona igual, solo que no detecta
+los ítems que tengas únicamente en los slots de Curios.
+
+
+PARTE 3 — USARLO
+
+- Pulsa K para abrir la pantalla. Puedes cambiar la tecla en Opciones > Controles.
+- Clic izquierdo en un ítem: lo marca como conseguido (✓). Otro clic lo desmarca.
+- Clic derecho: lo marca como descartado (✗). Otro clic lo quita.
+- Shift + clic izquierdo: lo devuelve a automático. Si lo tienes, la detección lo marca.
+- Clic en el nombre de un mod o de un set: lo pliega o lo despliega.
+- Buscador: escribe cualquier parte del nombre del ítem, del set o del mod.
+- Botones de arriba: ocultan los ✓ o los ✗.
+- La barra de progreso no cuenta los ✗.
+- A la derecha de cada ítem aparece "auto" o "manual": indica quién lo cambió por última vez.
+
+
+PARTE 4 — QUÉ PROBAR
+
+1. Abre la pantalla y revisa que aparezcan armaduras, herramientas, armas y escudos.
+2. Ten un ítem en tu inventario. ¿Aparece como ✓ automático?
+3. Desmárcalo a mano (clic izquierdo). Sal del mundo, vuelve a entrar. ¿Sigue
+   pendiente y NO se vuelve a marcar aunque lo sigas teniendo?
+4. Shift + clic izquierdo en ese ítem. ¿Vuelve a automático y se marca si lo tienes?
+5. Pon un ✗ en un ítem. ¿El porcentaje sube o baja sin contarlo?
+6. Escribe "casco" en el buscador (con o sin acento). ¿Filtra bien?
+7. Cierra el juego, vuelve a abrirlo y entra al mismo mundo. ¿Se conserva el progreso?
+
+Si algo falla, dime el número de la prueba y qué viste.
+
+
+SI EL BUILD FALLA
+
+Entra a "Actions", abre la ejecución que salió con una X roja y copia las líneas que
+dicen "error:" o las últimas líneas en rojo. Pégamelas. La primera compilación real
+puede mostrar algún ajuste fino de Forge o Curios; es normal y se corrige rápido.
+
+
+DÓNDE SE GUARDA TU PROGRESO
+
+config/gearchecklist/progress/ dentro de la carpeta de tu Minecraft, separado por
+mundo o servidor y por jugador. Para reiniciar el progreso de un mundo, borra su carpeta.
+
+Opciones en config/gearchecklist-client.toml:
+  auto_detect    marcar solo lo que tienes (true o false)
+  scan_ticks     cada cuántos ticks se revisa el inventario (10 por defecto)
+  hide_obtained  ocultar ✓ al abrir (true o false)
+  hide_excluded  ocultar ✗ al abrir (true o false)

@@ -1,0 +1,20 @@
+{
+  "key.categories.gearchecklist": "Gear Checklist",
+  "key.gearchecklist.open": "Open gear checklist",
+  "gui.gearchecklist.title": "Gear checklist",
+  "gui.gearchecklist.search": "Search item, set or mod",
+  "gui.gearchecklist.progress": "Obtained %1$s / %2$s (%3$s%%) · Excluded: %4$s",
+  "gui.gearchecklist.hide_obtained": "Hide ✓: %s",
+  "gui.gearchecklist.hide_excluded": "Hide ✗: %s",
+  "gui.gearchecklist.yes": "Yes",
+  "gui.gearchecklist.no": "No",
+  "gui.gearchecklist.close": "Close",
+  "gui.gearchecklist.hint": "Left click: ✓ · Right click: ✗ · Shift + left click: auto · Click header: collapse",
+  "gui.gearchecklist.origin.auto": "auto",
+  "gui.gearchecklist.origin.manual": "manual",
+  "gui.gearchecklist.category.armor": "Armor",
+  "gui.gearchecklist.category.shield": "Shield",
+  "gui.gearchecklist.category.tool": "Tools",
+  "gui.gearchecklist.category.weapon": "Weapons",
+  "gui.gearchecklist.category.curio": "Curios"
+}
