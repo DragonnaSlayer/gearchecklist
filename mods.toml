@@ -1,0 +1,35 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All rights reserved"
+
+[[mods]]
+modId="gearchecklist"
+version="0.4.0"
+displayName="Gear Checklist"
+authors="TU_NOMBRE"
+description='''
+Checklist interactiva de armaduras, herramientas, armas, escudos y Curios de tu modpack.
+Se marca sola al conseguir cada ítem y puedes editarla a mano.
+'''
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.gearchecklist]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.gearchecklist]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.gearchecklist]]
+modId="curios"
+mandatory=false
+versionRange="[5,)"
+ordering="AFTER"
+side="CLIENT"
