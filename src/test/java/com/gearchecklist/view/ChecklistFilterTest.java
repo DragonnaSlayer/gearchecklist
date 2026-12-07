@@ -4,6 +4,7 @@ import com.gearchecklist.catalog.Catalog;
 import com.gearchecklist.catalog.CatalogEntry;
 import com.gearchecklist.catalog.GearSet;
 import com.gearchecklist.domain.GearCategory;
+import com.gearchecklist.domain.GearPiece;
 import com.gearchecklist.domain.ItemStatus;
 import com.gearchecklist.domain.ProgressEntry;
 import com.gearchecklist.domain.ProgressRules;
@@ -21,17 +22,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ChecklistFilterTest {
 
     private static final CatalogEntry IRON_SWORD = new CatalogEntry(
-            "minecraft:iron_sword", "minecraft", "Minecraft", new GearSet(GearCategory.WEAPON, "iron"), "Espada de hierro");
+            "minecraft:iron_sword", "minecraft", "Minecraft",
+            new GearSet(GearCategory.WEAPON, "iron"), GearPiece.SWORD, "Espada de hierro");
     private static final CatalogEntry IRON_HELMET = new CatalogEntry(
-            "minecraft:iron_helmet", "minecraft", "Minecraft", new GearSet(GearCategory.ARMOR, "iron"), "Casco de hierro");
+            "minecraft:iron_helmet", "minecraft", "Minecraft",
+            new GearSet(GearCategory.ARMOR, "iron"), GearPiece.HELMET, "Casco de hierro");
     private static final CatalogEntry NETHERITE_PICKAXE = new CatalogEntry(
-            "minecraft:netherite_pickaxe", "minecraft", "Minecraft", new GearSet(GearCategory.TOOL, "netherite"), "Pico de netherita");
+            "minecraft:netherite_pickaxe", "minecraft", "Minecraft",
+            new GearSet(GearCategory.TOOL, "netherite"), GearPiece.PICKAXE, "Pico de netherita");
     private static final CatalogEntry COPPER_AXE = new CatalogEntry(
-            "tinkers:copper_axe", "tinkers", "Tinkers", new GearSet(GearCategory.TOOL, "copper"), "Hacha de cobre");
+            "tinkers:copper_axe", "tinkers", "Tinkers",
+            new GearSet(GearCategory.TOOL, "copper"), GearPiece.AXE, "Hacha de cobre");
 
     private static final Catalog CATALOG = Catalog.of(List.of(IRON_SWORD, IRON_HELMET, NETHERITE_PICKAXE, COPPER_AXE));
 
-    /** Espada de hierro ✓ automática, pico de netherita ✗ manual. */
     private static ProgressStore store() {
         ProgressStore store = new ProgressStore();
         store.update("minecraft:iron_sword", p -> new ProgressEntry(ItemStatus.OBTAINED, StatusOrigin.AUTO));
@@ -41,7 +45,13 @@ class ChecklistFilterTest {
 
     private static ChecklistFilter.Options options(String query, boolean hideObtained, boolean hideExcluded,
                                                    Set<String> collapsed) {
-        return new ChecklistFilter.Options(query, hideObtained, hideExcluded, collapsed, category -> category.name());
+        return new ChecklistFilter.Options(query, hideObtained, hideExcluded, collapsed, null, null,
+                category -> category.name());
+    }
+
+    private static ChecklistFilter.Options scoped(GearCategory category, GearPiece piece) {
+        return new ChecklistFilter.Options("", false, false, Set.of(), category, piece,
+                category1 -> category1.name());
     }
 
     private static List<String> itemIds(List<ChecklistRow> rows) {
@@ -111,6 +121,36 @@ class ChecklistFilterTest {
         Set<String> collapsed = Set.of(ChecklistFilter.setKey("minecraft", new GearSet(GearCategory.WEAPON, "iron")));
         List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), options("", false, false, collapsed));
 
-        assertEquals(List.of("minecraft:iron_helmet", "minecraft:netherite_pickaxe", "tinkers:copper_axe"), itemIds(rows));
+        assertEquals(List.of("minecraft:iron_helmet", "minecraft:netherite_pickaxe", "tinkers:copper_axe"),
+                itemIds(rows));
+    }
+
+    @Test
+    void categoryFilterKeepsOnlyThatCategory() {
+        List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), scoped(GearCategory.TOOL, null));
+
+        assertEquals(List.of("minecraft:netherite_pickaxe", "tinkers:copper_axe"), itemIds(rows));
+    }
+
+    @Test
+    void pieceFilterKeepsOnlyThatPiece() {
+        List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), scoped(GearCategory.WEAPON, GearPiece.SWORD));
+
+        assertEquals(List.of("minecraft:iron_sword"), itemIds(rows));
+    }
+
+    @Test
+    void setHeaderCarriesVisibleIdsForTheSectionButton() {
+        List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), scoped(GearCategory.WEAPON, null));
+
+        ChecklistRow.SetHeader set = (ChecklistRow.SetHeader) rows.get(1);
+        assertEquals(List.of("minecraft:iron_sword"), set.visibleIds());
+    }
+
+    @Test
+    void visibleIdsRespectTheActivePieceFilter() {
+        List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), scoped(GearCategory.ARMOR, GearPiece.BOOTS));
+
+        assertTrue(rows.isEmpty());
     }
 }

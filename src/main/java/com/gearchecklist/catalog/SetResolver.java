@@ -1,41 +1,151 @@
 package com.gearchecklist.catalog;
 
 import com.gearchecklist.domain.GearCategory;
+import com.gearchecklist.domain.GearPiece;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Obtiene el set de un ítem a partir de su nombre interno.
- * "iron_helmet" → ARMOR / iron.  "bow" → WEAPON / sin material.  "lightsaber" → WEAPON / sin material.
+ * Obtiene el set (material) y la pieza (tipo) de un ítem a partir de su nombre interno.
+ * "iron_helmet" → ARMOR / iron / HELMET.   "helmet_of_darkness" → ARMOR / darkness / HELMET.
+ * "whisper_staff" → WEAPON / sin material / STAFF.
+ *
+ * Si el mod expone el material real de la armadura (ArmorMaterial), ese material manda.
  */
 public final class SetResolver {
 
-    /** Sufijos de tipo de pieza. Los compuestos van antes para no cortarse a mitad. */
-    private static final List<String> PIECE_SUFFIXES = List.of(
-            "_chestplate", "_leggings", "_helmet", "_boots", "_elytra",
-            "_crossbow", "_trident", "_pickaxe", "_shovel", "_shears",
-            "_sword", "_shield", "_hoe", "_axe", "_bow", "_spear", "_mace");
+    /** Palabras de tipo que se reconocen en cualquier posición del nombre. */
+    private static final Map<String, GearPiece> PIECE_TOKENS = Map.ofEntries(
+            Map.entry("helmet", GearPiece.HELMET), Map.entry("cap", GearPiece.HELMET),
+            Map.entry("hood", GearPiece.HELMET), Map.entry("hat", GearPiece.HELMET),
+            Map.entry("mask", GearPiece.HELMET),
+            Map.entry("chestplate", GearPiece.CHESTPLATE), Map.entry("chest", GearPiece.CHESTPLATE),
+            Map.entry("tunic", GearPiece.CHESTPLATE), Map.entry("breastplate", GearPiece.CHESTPLATE),
+            Map.entry("robe", GearPiece.CHESTPLATE),
+            Map.entry("leggings", GearPiece.LEGGINGS), Map.entry("pants", GearPiece.LEGGINGS),
+            Map.entry("greaves", GearPiece.LEGGINGS), Map.entry("trousers", GearPiece.LEGGINGS),
+            Map.entry("boots", GearPiece.BOOTS), Map.entry("shoes", GearPiece.BOOTS),
+            Map.entry("pickaxe", GearPiece.PICKAXE), Map.entry("pick", GearPiece.PICKAXE),
+            Map.entry("axe", GearPiece.AXE),
+            Map.entry("shovel", GearPiece.SHOVEL), Map.entry("spade", GearPiece.SHOVEL),
+            Map.entry("hoe", GearPiece.HOE),
+            Map.entry("shears", GearPiece.SHEARS),
+            Map.entry("sword", GearPiece.SWORD), Map.entry("katana", GearPiece.SWORD),
+            Map.entry("rapier", GearPiece.SWORD), Map.entry("dagger", GearPiece.SWORD),
+            Map.entry("blade", GearPiece.SWORD), Map.entry("sabre", GearPiece.SWORD),
+            Map.entry("saber", GearPiece.SWORD), Map.entry("claymore", GearPiece.SWORD),
+            Map.entry("falchion", GearPiece.SWORD), Map.entry("scimitar", GearPiece.SWORD),
+            Map.entry("cutlass", GearPiece.SWORD), Map.entry("knife", GearPiece.SWORD),
+            Map.entry("bow", GearPiece.RANGED), Map.entry("crossbow", GearPiece.RANGED),
+            Map.entry("longbow", GearPiece.RANGED), Map.entry("shortbow", GearPiece.RANGED),
+            Map.entry("staff", GearPiece.STAFF), Map.entry("wand", GearPiece.STAFF),
+            Map.entry("spear", GearPiece.POLEARM), Map.entry("glaive", GearPiece.POLEARM),
+            Map.entry("halberd", GearPiece.POLEARM), Map.entry("scythe", GearPiece.POLEARM),
+            Map.entry("trident", GearPiece.POLEARM), Map.entry("lance", GearPiece.POLEARM),
+            Map.entry("pike", GearPiece.POLEARM), Map.entry("naginata", GearPiece.POLEARM));
+
+    /** Palabras que indican arma por nombre: las de tipo arma más algunas genéricas. */
+    private static final Set<String> WEAPON_TOKENS = buildWeaponTokens();
+
+    /** Palabras que no forman parte del material ni del tipo. */
+    private static final Set<String> STOPWORDS = Set.of(
+            "of", "the", "de", "del", "la", "el", "a", "and", "y", "set", "suit", "gear",
+            "armor", "armour", "armadura", "shield", "tool", "tools", "weapon", "weapons",
+            "curio", "curios");
 
     private SetResolver() {
     }
 
-    public static GearSet resolve(GearCategory category, String path) {
-        String p = path.toLowerCase(Locale.ROOT);
-        for (String suffix : PIECE_SUFFIXES) {
-            if (p.endsWith(suffix)) {
-                return new GearSet(category, cleanMaterial(p.substring(0, p.length() - suffix.length())));
-            }
-            // Pieza sin material, por ejemplo "bow" o "shield".
-            if (p.equals(suffix.substring(1))) {
-                return new GearSet(category, null);
+    private static Set<String> buildWeaponTokens() {
+        Set<String> weapon = new HashSet<>();
+        for (Map.Entry<String, GearPiece> entry : PIECE_TOKENS.entrySet()) {
+            if (entry.getValue().category() == GearCategory.WEAPON) {
+                weapon.add(entry.getKey());
             }
         }
-        return new GearSet(category, null);
+        weapon.add("mace");
+        weapon.add("flail");
+        weapon.add("battle");
+        return Set.copyOf(weapon);
     }
 
-    private static String cleanMaterial(String raw) {
-        String trimmed = raw.replaceAll("^_+|_+$", "");
-        return trimmed.isEmpty() ? null : trimmed;
+    /** Partes del nombre en minúsculas, separadas por guion bajo o espacio. */
+    public static List<String> tokens(String path) {
+        List<String> out = new ArrayList<>();
+        for (String part : path.toLowerCase(Locale.ROOT).split("[_\\s]+")) {
+            if (!part.isEmpty()) {
+                out.add(part);
+            }
+        }
+        return out;
+    }
+
+    /** True si alguna parte del nombre es una palabra de arma. */
+    public static boolean looksLikeWeapon(String path) {
+        for (String token : tokens(path)) {
+            if (WEAPON_TOKENS.contains(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Pieza del ítem dentro de su categoría. Nulo para SHIELD y CURIO, que no tienen sub-filtros.
+     * Si no reconoce la palabra, cae en la pieza comodín "otros" de su categoría.
+     */
+    public static GearPiece pieceOf(GearCategory category, String path) {
+        if (GearPiece.otherFor(category) == null) {
+            return null;
+        }
+        for (String token : tokens(path)) {
+            GearPiece piece = PIECE_TOKENS.get(token);
+            if (piece != null && piece.category() == category) {
+                return piece;
+            }
+        }
+        return GearPiece.otherFor(category);
+    }
+
+    /**
+     * Set del ítem. El material preferido (el del mod) manda si existe;
+     * si no, se toma del nombre quitando el tipo y las palabras genéricas.
+     */
+    public static GearSet resolve(GearCategory category, String path, String preferredMaterial) {
+        String material = cleanMaterial(preferredMaterial);
+        if (material == null) {
+            material = materialFromName(category, path);
+        }
+        return new GearSet(category, material);
+    }
+
+    private static String materialFromName(GearCategory category, String path) {
+        List<String> rest = new ArrayList<>();
+        boolean pieceRemoved = false;
+        for (String token : tokens(path)) {
+            GearPiece piece = PIECE_TOKENS.get(token);
+            if (!pieceRemoved && piece != null && piece.category() == category) {
+                pieceRemoved = true;
+                continue;
+            }
+            if (STOPWORDS.contains(token)) {
+                continue;
+            }
+            rest.add(token);
+        }
+        return rest.isEmpty() ? null : String.join("_", rest);
+    }
+
+    static String cleanMaterial(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String cleaned = raw.trim().toLowerCase(Locale.ROOT).replace(':', '_').replace(' ', '_');
+        return cleaned.isEmpty() ? null : cleaned;
     }
 }

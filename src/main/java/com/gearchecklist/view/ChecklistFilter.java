@@ -4,6 +4,7 @@ import com.gearchecklist.catalog.Catalog;
 import com.gearchecklist.catalog.CatalogEntry;
 import com.gearchecklist.catalog.GearSet;
 import com.gearchecklist.domain.GearCategory;
+import com.gearchecklist.domain.GearPiece;
 import com.gearchecklist.domain.ItemStatus;
 import com.gearchecklist.domain.ProgressEntry;
 import com.gearchecklist.domain.ProgressStore;
@@ -19,8 +20,8 @@ import java.util.function.Function;
 
 /**
  * Convierte catálogo y progreso en filas visibles.
- * Las cabeceras muestran el avance total (sin filtros); los filtros solo quitan ítems.
- * Pura: se prueba sin abrir el juego.
+ * Las cabeceras muestran el avance total del mod o del set, sin importar los filtros.
+ * Los filtros solo quitan ítems. Pura: se prueba sin abrir el juego.
  */
 public final class ChecklistFilter {
 
@@ -32,10 +33,13 @@ public final class ChecklistFilter {
      * @param hideObtained  ocultar ítems con ✓
      * @param hideExcluded  ocultar ítems con ✗
      * @param collapsedKeys cabeceras plegadas (claves de modKey y setKey); se ignoran mientras hay búsqueda
+     * @param category      categoría activa; nulo significa todas
+     * @param piece         pieza activa; nulo significa todas las piezas de la categoría
      * @param labels        nombre localizado de cada categoría, para que el buscador lo entienda
      */
     public record Options(String query, boolean hideObtained, boolean hideExcluded,
-                          Set<String> collapsedKeys, Function<GearCategory, String> labels) {
+                          Set<String> collapsedKeys, GearCategory category, GearPiece piece,
+                          Function<GearCategory, String> labels) {
 
         public Options {
             query = query == null ? "" : query;
@@ -65,6 +69,7 @@ public final class ChecklistFilter {
 
             for (Map.Entry<GearSet, List<CatalogEntry>> set : mod.getValue().entrySet()) {
                 List<CatalogEntry> visible = new ArrayList<>();
+                List<String> visibleIds = new ArrayList<>();
                 List<ItemStatus> setStatuses = new ArrayList<>();
                 for (CatalogEntry entry : set.getValue()) {
                     ProgressEntry progress = store.get(entry.id());
@@ -72,6 +77,7 @@ public final class ChecklistFilter {
                     modName = entry.modName();
                     if (isVisible(entry, progress, options)) {
                         visible.add(entry);
+                        visibleIds.add(entry.id());
                     }
                 }
                 modStatuses.addAll(setStatuses);
@@ -82,7 +88,7 @@ public final class ChecklistFilter {
                 ProgressSummary setSummary = ProgressSummary.of(setStatuses);
                 boolean setCollapsed = !searching && options.collapsedKeys().contains(setKey(modId, set.getKey()));
                 body.add(new ChecklistRow.SetHeader(modId, set.getKey(),
-                        setSummary.obtained(), setSummary.total(), setCollapsed));
+                        setSummary.obtained(), setSummary.total(), setCollapsed, List.copyOf(visibleIds)));
                 if (!setCollapsed) {
                     for (CatalogEntry entry : visible) {
                         body.add(new ChecklistRow.ItemRow(entry, store.get(entry.id())));
@@ -105,6 +111,12 @@ public final class ChecklistFilter {
     }
 
     private static boolean isVisible(CatalogEntry entry, ProgressEntry progress, Options options) {
+        if (options.category() != null && entry.set().category() != options.category()) {
+            return false;
+        }
+        if (options.piece() != null && entry.piece() != options.piece()) {
+            return false;
+        }
         if (options.hideObtained() && progress.status() == ItemStatus.OBTAINED) {
             return false;
         }
@@ -112,8 +124,9 @@ public final class ChecklistFilter {
             return false;
         }
         String material = entry.set().material() == null ? "" : entry.set().material();
+        String piece = entry.piece() == null ? "" : entry.piece().name();
         return TextNormalizer.matches(options.query(),
-                entry.name(), entry.modName(), entry.modId(), entry.id(), material,
+                entry.name(), entry.modName(), entry.modId(), entry.id(), material, piece,
                 options.labels().apply(entry.set().category()));
     }
 }

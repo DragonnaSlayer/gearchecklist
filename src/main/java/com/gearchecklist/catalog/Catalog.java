@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Catálogo inmutable de ítems de equipo, ordenado y agrupado por mod y set.
+ * Catálogo inmutable de ítems de equipo, ordenado y agrupado por mod, set y pieza.
  * Pura: no depende de Minecraft.
  */
 public final class Catalog {
@@ -19,6 +19,7 @@ public final class Catalog {
             .comparing(CatalogEntry::modId)
             .thenComparing(entry -> entry.set().category())
             .thenComparing(entry -> entry.set().material(), Comparator.nullsFirst(Comparator.<String>naturalOrder()))
+            .thenComparing(entry -> entry.piece() == null ? -1 : entry.piece().ordinal())
             .thenComparing(CatalogEntry::name, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(CatalogEntry::id);
 

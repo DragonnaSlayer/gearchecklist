@@ -11,12 +11,10 @@ class ProgressRulesTest {
         return new ProgressEntry(status, origin);
     }
 
-    // --- Detección automática ---
-
     @Test
     void autoObtainMarksPendingAsObtainedWithAutoOrigin() {
-        ProgressEntry result = ProgressRules.autoObtain(ProgressEntry.DEFAULT);
-        assertEquals(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO), result);
+        assertEquals(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO),
+                ProgressRules.autoObtain(ProgressEntry.DEFAULT));
     }
 
     @Test
@@ -43,8 +41,6 @@ class ProgressRulesTest {
         assertEquals(auto, ProgressRules.autoObtain(auto));
     }
 
-    // --- Clic izquierdo: conseguido ---
-
     @Test
     void toggleObtainedFromPendingBecomesObtainedManual() {
         assertEquals(entry(ItemStatus.OBTAINED, StatusOrigin.MANUAL),
@@ -62,8 +58,6 @@ class ProgressRulesTest {
         assertEquals(entry(ItemStatus.OBTAINED, StatusOrigin.MANUAL),
                 ProgressRules.toggleObtained(entry(ItemStatus.EXCLUDED, StatusOrigin.MANUAL)));
     }
-
-    // --- Clic derecho: descartado ---
 
     @Test
     void toggleExcludedFromPendingBecomesExcludedManual() {
@@ -83,12 +77,8 @@ class ProgressRulesTest {
                 ProgressRules.toggleExcluded(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO)));
     }
 
-    // --- Interacción entre reglas ---
-
     @Test
     void manualUncheckSurvivesLaterAutoDetection() {
-        // Tenías el ítem como ✓ automático y lo desmarcas a mano:
-        // aunque sigas teniéndolo, la detección no debe volver a marcarlo.
         ProgressEntry afterUncheck = ProgressRules.toggleObtained(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO));
         assertEquals(entry(ItemStatus.PENDING, StatusOrigin.MANUAL), afterUncheck);
         assertEquals(afterUncheck, ProgressRules.autoObtain(afterUncheck));
@@ -102,7 +92,20 @@ class ProgressRulesTest {
 
     @Test
     void resetToAutoLetsDetectionMarkTheItemAgain() {
-        ProgressEntry reset = ProgressRules.resetToAuto();
-        assertEquals(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO), ProgressRules.autoObtain(reset));
+        assertEquals(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO),
+                ProgressRules.autoObtain(ProgressRules.resetToAuto()));
+    }
+
+    @Test
+    void markObtainedIsManualEvenIfItWasAutomatic() {
+        assertEquals(entry(ItemStatus.OBTAINED, StatusOrigin.MANUAL),
+                ProgressRules.markObtained(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO)));
+    }
+
+    @Test
+    void markPendingIsManualSoDetectionDoesNotMarkItAgain() {
+        ProgressEntry pending = ProgressRules.markPending(entry(ItemStatus.OBTAINED, StatusOrigin.AUTO));
+        assertEquals(entry(ItemStatus.PENDING, StatusOrigin.MANUAL), pending);
+        assertEquals(pending, ProgressRules.autoObtain(pending));
     }
 }

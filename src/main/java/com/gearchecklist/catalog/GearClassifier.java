@@ -6,8 +6,8 @@ import java.util.Optional;
 
 /**
  * Decide si un ítem es equipo y de qué categoría.
- * Primero excluye bloques, comida y pociones. Luego gana la primera categoría que coincida:
- * ARMOR > SHIELD > TOOL > WEAPON > CURIO.
+ * Primero excluye bloques, comida y pociones.
+ * Luego: ARMOR > SHIELD > WEAPON por nombre > TOOL > WEAPON por clase > CURIO.
  */
 public final class GearClassifier {
 
@@ -23,6 +23,9 @@ public final class GearClassifier {
         }
         if (traits.shield()) {
             return Optional.of(GearCategory.SHIELD);
+        }
+        if (traits.weaponName()) {
+            return Optional.of(GearCategory.WEAPON);
         }
         if (traits.tool()) {
             return Optional.of(GearCategory.TOOL);

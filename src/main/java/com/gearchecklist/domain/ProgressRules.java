@@ -48,6 +48,16 @@ public final class ProgressRules {
         return new ProgressEntry(next, StatusOrigin.MANUAL);
     }
 
+    /** Botón de sección (completar): deja el ítem como conseguido a mano. */
+    public static ProgressEntry markObtained(ProgressEntry current) {
+        return new ProgressEntry(ItemStatus.OBTAINED, StatusOrigin.MANUAL);
+    }
+
+    /** Botón de sección (deshacer): deja el ítem como pendiente a mano. */
+    public static ProgressEntry markPending(ProgressEntry current) {
+        return new ProgressEntry(ItemStatus.PENDING, StatusOrigin.MANUAL);
+    }
+
     /**
      * Shift + clic: devuelve el ítem a automático.
      * La entrada vuelve al valor por defecto y la siguiente detección la reevalúa.
