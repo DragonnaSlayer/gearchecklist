@@ -1,7 +1,9 @@
 package com.gearchecklist.client;
 
+import com.gearchecklist.catalog.CatalogEntry;
 import com.gearchecklist.domain.GearCategory;
 import com.gearchecklist.view.CompletionTracker;
+import com.gearchecklist.view.NearCompletionTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -12,7 +14,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.List;
 import java.util.Locale;
 
-/** Pone en cola una placa por cada set o mod recién completado. */
+/** Pone en cola las placas: sets y mods completos, y sets con un solo pendiente. */
 public final class AchievementToasts {
 
     private AchievementToasts() {
@@ -25,6 +27,16 @@ public final class AchievementToasts {
             String subtitle = set ? setLabel(done.category(), done.material()) : done.modName();
             Minecraft.getInstance().getToasts().addToast(
                     new AchievementToast(title, subtitle, icon(done.iconId())));
+        }
+    }
+
+    /** Placa de "falta 1": el icono es el ítem que falta. */
+    public static void showNear(List<NearCompletionTracker.Near> nears) {
+        for (NearCompletionTracker.Near near : nears) {
+            String title = tr("gui.gearchecklist.achievement.near");
+            String subtitle = setLabel(near.category(), near.material());
+            Minecraft.getInstance().getToasts().addToast(
+                    new AchievementToast(title, subtitle, icon(near.pendingId())));
         }
     }
 

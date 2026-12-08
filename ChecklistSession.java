@@ -8,6 +8,7 @@ import com.gearchecklist.domain.ProgressStore;
 import com.gearchecklist.domain.ProgressSummary;
 import com.gearchecklist.persistence.ProgressFile;
 import com.gearchecklist.view.CompletionTracker;
+import com.gearchecklist.view.NearCompletionTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.server.MinecraftServer;
@@ -34,10 +35,12 @@ public final class ChecklistSession {
 
     private final ProgressStore store = new ProgressStore();
     private final CompletionTracker tracker = new CompletionTracker();
+    private final NearCompletionTracker nearTracker = new NearCompletionTracker();
     private Level level;
     private Path file;
     private long lastSave;
     private long trackedRevision = -1L;
+    private long trackedNearRevision = -1L;
 
     private ChecklistSession() {
     }
@@ -116,6 +119,26 @@ public final class ChecklistSession {
         return tracker.poll(catalog(), store);
     }
 
+    /**
+     * Avisa cuando un set queda con un solo ítem por conseguir.
+     * Con prime = true solo toma la foto actual, sin avisar; se usa al arrancar la sesión.
+     */
+    public List<NearCompletionTracker.Near> checkNear(boolean prime) {
+        if (!isActive()) {
+            return List.of();
+        }
+        if (prime) {
+            nearTracker.prime(catalog(), store);
+            trackedNearRevision = store.revision();
+            return List.of();
+        }
+        if (store.revision() == trackedNearRevision) {
+            return List.of();
+        }
+        trackedNearRevision = store.revision();
+        return nearTracker.poll(catalog(), store);
+    }
+
     public void flush() {
         if (!isActive() || !store.isDirty()) {
             return;
@@ -127,6 +150,35 @@ public final class ChecklistSession {
             GearChecklist.LOGGER.error("No se pudo guardar el checklist en {}", file, e);
         }
         lastSave = System.currentTimeMillis();
+    }
+
+    /** Copia el progreso de este mundo a un archivo nuevo junto al original. Nulo si no hay sesión. */
+    public Path backup() throws IOException {
+        if (!isActive()) {
+            return null;
+        }
+        flush();
+        String base = file.getFileName().toString().replace(".json", "");
+        Path copy = file.resolveSibling(base + "-respaldo-" + System.currentTimeMillis() + ".json");
+        if (Files.exists(file)) {
+            Files.copy(file, copy);
+        } else {
+            ProgressFile.write(copy, store.persistable());
+        }
+        return copy;
+    }
+
+    /** Borra todo el progreso de este mundo, también en el archivo. */
+    public void reset() {
+        if (!isActive()) {
+            return;
+        }
+        store.load(Map.of());
+        try {
+            ProgressFile.write(file, Map.of());
+        } catch (IOException e) {
+            GearChecklist.LOGGER.error("No se pudo borrar el progreso en {}", file, e);
+        }
     }
 
     private void start(Minecraft mc) {

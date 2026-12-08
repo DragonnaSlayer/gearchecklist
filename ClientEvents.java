@@ -6,6 +6,7 @@ import com.gearchecklist.detection.InventoryScanner;
 import com.gearchecklist.domain.AutoDetection;
 import com.gearchecklist.session.ChecklistSession;
 import com.gearchecklist.view.CompletionTracker;
+import com.gearchecklist.view.NearCompletionTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
@@ -14,7 +15,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 
-/** Ticks del cliente: sesión, tecla rápida, detección automática y placas de logro. */
+/** Ticks del cliente: sesión, tecla rápida, detección automática y placas. */
 @Mod.EventBusSubscriber(modid = GearChecklist.MOD_ID, value = Dist.CLIENT)
 public final class ClientEvents {
 
@@ -50,5 +51,9 @@ public final class ClientEvents {
 
         List<CompletionTracker.Completion> done = session.checkCompletions(started);
         AchievementToasts.show(done);
+        List<NearCompletionTracker.Near> near = session.checkNear(started);
+        if (ChecklistConfig.NEAR_COMPLETION_TOASTS.get()) {
+            AchievementToasts.showNear(near);
+        }
     }
 }

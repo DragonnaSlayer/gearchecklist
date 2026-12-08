@@ -40,6 +40,9 @@ repositories {
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
+    // JEI: solo para compilar la compatibilidad. No se empaqueta en nuestro jar.
+    compileOnly files('libs/jei-1_20_1-forge-15_56_0_205.jar')
+
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
 }
