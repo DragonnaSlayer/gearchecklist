@@ -48,5 +48,12 @@
   "gui.gearchecklist.section.complete": "Completar",
   "gui.gearchecklist.section.undo": "Deshacer",
   "gui.gearchecklist.achievement.set": "Set completado",
-  "gui.gearchecklist.achievement.mod": "Mod completado"
+  "gui.gearchecklist.achievement.mod": "Mod completado",
+  "gui.gearchecklist.sort.label": "Orden",
+  "gui.gearchecklist.sort.game_order": "Orden del juego",
+  "gui.gearchecklist.sort.alphabetical": "A–Z",
+  "gui.gearchecklist.sort.alphabetical_desc": "Z–A",
+  "gui.gearchecklist.sort.percent_low": "Menos completado primero",
+  "gui.gearchecklist.sort.percent_high": "Más completado primero",
+  "gui.gearchecklist.sort.most_pending": "Más pendientes primero"
 }

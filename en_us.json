@@ -48,5 +48,12 @@
   "gui.gearchecklist.section.complete": "Complete",
   "gui.gearchecklist.section.undo": "Undo",
   "gui.gearchecklist.achievement.set": "Set completed",
-  "gui.gearchecklist.achievement.mod": "Mod completed"
+  "gui.gearchecklist.achievement.mod": "Mod completed",
+  "gui.gearchecklist.sort.label": "Sort",
+  "gui.gearchecklist.sort.game_order": "Game order",
+  "gui.gearchecklist.sort.alphabetical": "A–Z",
+  "gui.gearchecklist.sort.alphabetical_desc": "Z–A",
+  "gui.gearchecklist.sort.percent_low": "Least complete first",
+  "gui.gearchecklist.sort.percent_high": "Most complete first",
+  "gui.gearchecklist.sort.most_pending": "Most pending first"
 }

@@ -16,6 +16,7 @@ import com.gearchecklist.session.ChecklistSession;
 import com.gearchecklist.view.ChecklistFilter;
 import com.gearchecklist.view.ChecklistRow;
 import com.gearchecklist.view.Labels;
+import com.gearchecklist.view.SortMode;
 import com.gearchecklist.view.StatusView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -88,6 +89,9 @@ public final class ChecklistScreen extends Screen {
     private GearCategory category;
     private GearPiece piece;
     private StatusView statusView = StatusView.ALL;
+    private static SortMode lastSort = SortMode.GAME_ORDER;
+    private SortMode sortMode = lastSort;
+    private Pill sortButton;
     private Set<GearCategory> presentCategories = Set.of();
 
     private List<ChecklistRow> rows = List.of();
@@ -160,7 +164,7 @@ public final class ChecklistScreen extends Screen {
         }
         String query = search == null ? "" : search.getValue();
         rows = ChecklistFilter.build(catalog, store, new ChecklistFilter.Options(
-                query, hideObtained, hideExcluded, collapsed, category, piece, statusView,
+                query, hideObtained, hideExcluded, collapsed, category, piece, statusView, sortMode,
                 new Labels(this::categoryLabel, this::pieceLabel)));
         summary = session.summary();
         totalItems = catalog.size();
@@ -211,6 +215,7 @@ public final class ChecklistScreen extends Screen {
                 summary.excluded()).getString();
         g.drawString(font, progress, MARGIN, PROGRESS_Y, TEXT, true);
         drawProgressBar(g);
+        drawSortButton(g);
 
         drawList(g);
         drawScrollbars(g);
@@ -274,6 +279,16 @@ public final class ChecklistScreen extends Screen {
 
     private static boolean contains(Pill pill, double x, double y) {
         return x >= pill.x() && x < pill.x() + pill.w() && y >= pill.y() && y < pill.y() + pill.h();
+    }
+
+    /** Botón de orden a la derecha de la línea de progreso. Clic izq: siguiente; clic der: anterior. */
+    private void drawSortButton(GuiGraphics g) {
+        String text = tr("gui.gearchecklist.sort.label") + ": "
+                + tr("gui.gearchecklist.sort." + sortMode.name().toLowerCase(Locale.ROOT));
+        int w = font.width(text) + 16;
+        sortButton = new Pill(width - MARGIN - w, PROGRESS_Y - 5, w, PILL_H, text,
+                sortMode != SortMode.GAME_ORDER, () -> { });
+        drawPill(g, sortButton, contains(sortButton, lastMouseX, lastMouseY));
     }
 
     private void drawProgressBar(GuiGraphics g) {
@@ -391,6 +406,13 @@ public final class ChecklistScreen extends Screen {
             return true;
         }
         if (button == 0 && startScrollbarDrag(mouseX, mouseY)) {
+            return true;
+        }
+        if (sortButton != null && contains(sortButton, mouseX, mouseY)) {
+            sortMode = button == 1 ? sortMode.previous() : sortMode.next();
+            lastSort = sortMode;
+            scrollY = 0;
+            rebuild();
             return true;
         }
         for (Pill pill : pills) {

@@ -36,6 +36,21 @@ class ChecklistFilterTest {
 
     private static final Catalog CATALOG = Catalog.of(List.of(IRON_SWORD, IRON_HELMET, NETHERITE_PICKAXE, COPPER_AXE));
 
+    /* Catálogo para probar el orden: dos mods con nombres que no coinciden con sus ids. */
+    private static final CatalogEntry ALPHA_XRAY = new CatalogEntry(
+            "alpha:xray_sword", "alpha", "Zulu Mod",
+            new GearSet(GearCategory.WEAPON, "gold"), GearPiece.SWORD, "Xray");
+    private static final CatalogEntry ALPHA_YANKEE = new CatalogEntry(
+            "alpha:yankee_boots", "alpha", "Zulu Mod",
+            new GearSet(GearCategory.ARMOR, "iron"), GearPiece.BOOTS, "Yankee");
+    private static final CatalogEntry ZETA_BRAVO = new CatalogEntry(
+            "zeta:bravo_helmet", "zeta", "Alpha Mod",
+            new GearSet(GearCategory.ARMOR, "iron"), GearPiece.HELMET, "Bravo");
+    private static final CatalogEntry ZETA_ALFA = new CatalogEntry(
+            "zeta:alfa_boots", "zeta", "Alpha Mod",
+            new GearSet(GearCategory.ARMOR, "iron"), GearPiece.BOOTS, "Alfa");
+    private static final Catalog SORT_CATALOG = Catalog.of(List.of(ALPHA_XRAY, ALPHA_YANKEE, ZETA_BRAVO, ZETA_ALFA));
+
     private static final Labels LABELS = new Labels(category -> category.name(), piece -> piece.name());
 
     private static ProgressStore store() {
@@ -45,18 +60,33 @@ class ChecklistFilterTest {
         return store;
     }
 
+    private static ProgressStore sortStore(String... obtainedIds) {
+        ProgressStore store = new ProgressStore();
+        for (String id : obtainedIds) {
+            store.update(id, ProgressRules::toggleObtained);
+        }
+        return store;
+    }
+
     private static ChecklistFilter.Options options(String query, boolean hideObtained, boolean hideExcluded,
                                                    Set<String> collapsed) {
         return new ChecklistFilter.Options(query, hideObtained, hideExcluded, collapsed,
-                null, null, StatusView.ALL, LABELS);
+                null, null, StatusView.ALL, SortMode.GAME_ORDER, LABELS);
     }
 
     private static ChecklistFilter.Options scoped(GearCategory category, GearPiece piece) {
-        return new ChecklistFilter.Options("", false, false, Set.of(), category, piece, StatusView.ALL, LABELS);
+        return new ChecklistFilter.Options("", false, false, Set.of(), category, piece,
+                StatusView.ALL, SortMode.GAME_ORDER, LABELS);
     }
 
     private static ChecklistFilter.Options withStatus(StatusView view) {
-        return new ChecklistFilter.Options("", false, false, Set.of(), null, null, view, LABELS);
+        return new ChecklistFilter.Options("", false, false, Set.of(), null, null,
+                view, SortMode.GAME_ORDER, LABELS);
+    }
+
+    private static ChecklistFilter.Options sorted(SortMode sort) {
+        return new ChecklistFilter.Options("", false, false, Set.of(), null, null,
+                StatusView.ALL, sort, LABELS);
     }
 
     private static List<String> itemIds(List<ChecklistRow> rows) {
@@ -64,6 +94,16 @@ class ChecklistFilterTest {
         for (ChecklistRow row : rows) {
             if (row instanceof ChecklistRow.ItemRow item) {
                 ids.add(item.entry().id());
+            }
+        }
+        return ids;
+    }
+
+    private static List<String> modIds(List<ChecklistRow> rows) {
+        List<String> ids = new ArrayList<>();
+        for (ChecklistRow row : rows) {
+            if (row instanceof ChecklistRow.ModHeader mod) {
+                ids.add(mod.modId());
             }
         }
         return ids;
@@ -199,5 +239,71 @@ class ChecklistFilterTest {
         List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), options("$tool", false, false, Set.of()));
 
         assertEquals(List.of("minecraft:netherite_pickaxe", "tinkers:copper_axe"), itemIds(rows));
+    }
+
+    @Test
+    void gameOrderKeepsTheCatalogOrder() {
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, sortStore(), sorted(SortMode.GAME_ORDER));
+
+        assertEquals(List.of("alpha", "zeta"), modIds(rows));
+        assertEquals(List.of("alpha:yankee_boots", "alpha:xray_sword", "zeta:bravo_helmet", "zeta:alfa_boots"),
+                itemIds(rows));
+    }
+
+    @Test
+    void alphabeticalSortsModsByName() {
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, sortStore(), sorted(SortMode.ALPHABETICAL));
+
+        assertEquals(List.of("zeta", "alpha"), modIds(rows));
+    }
+
+    @Test
+    void alphabeticalSortsItemsInsideSetsByName() {
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, sortStore(), sorted(SortMode.ALPHABETICAL));
+
+        assertEquals(List.of("zeta:alfa_boots", "zeta:bravo_helmet", "alpha:yankee_boots", "alpha:xray_sword"),
+                itemIds(rows));
+    }
+
+    @Test
+    void alphabeticalDescReversesModsSetsAndItems() {
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, sortStore(), sorted(SortMode.ALPHABETICAL_DESC));
+
+        assertEquals(List.of("alpha", "zeta"), modIds(rows));
+        assertEquals(List.of("alpha:xray_sword", "alpha:yankee_boots", "zeta:bravo_helmet", "zeta:alfa_boots"),
+                itemIds(rows));
+    }
+
+    @Test
+    void percentHighFirstPutsTheMostCompleteModFirst() {
+        ProgressStore store = sortStore("zeta:bravo_helmet", "zeta:alfa_boots");
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, store, sorted(SortMode.PERCENT_HIGH));
+
+        assertEquals(List.of("zeta", "alpha"), modIds(rows));
+    }
+
+    @Test
+    void percentLowFirstPutsTheLeastCompleteModFirst() {
+        ProgressStore store = sortStore("zeta:bravo_helmet", "zeta:alfa_boots");
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, store, sorted(SortMode.PERCENT_LOW));
+
+        assertEquals(List.of("alpha", "zeta"), modIds(rows));
+    }
+
+    @Test
+    void mostPendingFirstPutsTheModWithMostRemainingItemsFirst() {
+        ProgressStore store = sortStore("alpha:yankee_boots", "alpha:xray_sword");
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, store, sorted(SortMode.MOST_PENDING));
+
+        assertEquals(List.of("zeta", "alpha"), modIds(rows));
+    }
+
+    @Test
+    void percentSortsSetsInsideAMod() {
+        ProgressStore store = sortStore("alpha:xray_sword");
+        List<ChecklistRow> rows = ChecklistFilter.build(SORT_CATALOG, store, sorted(SortMode.PERCENT_HIGH));
+
+        ChecklistRow.SetHeader firstSet = (ChecklistRow.SetHeader) rows.get(1);
+        assertEquals(GearCategory.WEAPON, firstSet.set().category());
     }
 }
