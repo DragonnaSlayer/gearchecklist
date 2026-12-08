@@ -7,6 +7,7 @@ import com.gearchecklist.domain.ItemStatus;
 import com.gearchecklist.domain.ProgressStore;
 import com.gearchecklist.domain.ProgressSummary;
 import com.gearchecklist.persistence.ProgressFile;
+import com.gearchecklist.view.CompletionTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.server.MinecraftServer;
@@ -23,7 +24,7 @@ import java.util.Map;
 
 /**
  * Progreso activo. Se carga al entrar a un mundo o servidor y se guarda al salir
- * y cada 30 segundos mientras haya cambios.
+ * y cada 30 segundos mientras haya cambios. Cada mundo y cada jugador tienen su propio archivo.
  */
 public final class ChecklistSession {
 
@@ -32,9 +33,11 @@ public final class ChecklistSession {
     private static Catalog catalog;
 
     private final ProgressStore store = new ProgressStore();
+    private final CompletionTracker tracker = new CompletionTracker();
     private Level level;
     private Path file;
     private long lastSave;
+    private long trackedRevision = -1L;
 
     private ChecklistSession() {
     }
@@ -68,23 +71,49 @@ public final class ChecklistSession {
         return ProgressSummary.of(statuses);
     }
 
-    /** Llamar una vez por tick del cliente. Arranca la sesión al entrar y la cierra al salir. */
-    public void tick(Minecraft mc) {
+    /**
+     * Llamar una vez por tick del cliente.
+     * Devuelve true si la sesión arrancó en este tick (entrar a un mundo o servidor).
+     */
+    public boolean tick(Minecraft mc) {
         if (mc.player == null || mc.level == null) {
             if (isActive()) {
                 stop();
             }
-            return;
+            return false;
         }
+        boolean started = false;
         if (mc.level != level) {
             if (isActive()) {
                 stop();
             }
             start(mc);
+            started = true;
         }
         if (store.isDirty() && System.currentTimeMillis() - lastSave >= SAVE_INTERVAL_MS) {
             flush();
         }
+        return started;
+    }
+
+    /**
+     * Devuelve los sets y mods completados desde la última revisión.
+     * Con prime = true solo toma la foto actual, sin avisar; se usa al arrancar la sesión.
+     */
+    public List<CompletionTracker.Completion> checkCompletions(boolean prime) {
+        if (!isActive()) {
+            return List.of();
+        }
+        if (prime) {
+            tracker.prime(catalog(), store);
+            trackedRevision = store.revision();
+            return List.of();
+        }
+        if (store.revision() == trackedRevision) {
+            return List.of();
+        }
+        trackedRevision = store.revision();
+        return tracker.poll(catalog(), store);
     }
 
     public void flush() {
@@ -103,6 +132,7 @@ public final class ChecklistSession {
     private void start(Minecraft mc) {
         level = mc.level;
         file = resolveFile(mc);
+        GearChecklist.LOGGER.info("Checklist: progreso de esta sesión en {}", file);
         try {
             store.load(ProgressFile.read(file));
         } catch (IOException | RuntimeException e) {

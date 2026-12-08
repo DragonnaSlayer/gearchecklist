@@ -11,9 +11,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Obtiene el set (material) y la pieza (tipo) de un ítem a partir de su nombre interno.
+ * Obtiene el set (material), la pieza (tipo) y si un nombre debe excluirse.
  * "iron_helmet" → ARMOR / iron / HELMET.   "helmet_of_darkness" → ARMOR / darkness / HELMET.
  * "whisper_staff" → WEAPON / sin material / STAFF.
+ * "extinction_spear_inventory" → excluido (variante de inventario, duplicaría el ítem).
  *
  * Si el mod expone el material real de la armadura (ArmorMaterial), ese material manda.
  */
@@ -58,6 +59,10 @@ public final class SetResolver {
             "armor", "armour", "armadura", "shield", "tool", "tools", "weapon", "weapons",
             "curio", "curios");
 
+    /** Palabras que marcan una variante de otro ítem (inventario, placeholder…). Se excluyen para no duplicar. */
+    private static final Set<String> VARIANT_TOKENS = Set.of(
+            "inventory", "display", "icon", "placeholder", "dummy", "debug", "test");
+
     private SetResolver() {
     }
 
@@ -96,7 +101,21 @@ public final class SetResolver {
     }
 
     /**
-     * Pieza del ítem dentro de su categoría. Nulo para SHIELD y CURIO, que no tienen sub-filtros.
+     * True si el nombre corresponde a algo que no debe listarse:
+     * variantes de inventario y huevos de spawn (incluidos los ataques de jefe, que salen como huevos).
+     */
+    public static boolean isExcludedName(String path) {
+        List<String> parts = tokens(path);
+        for (String part : parts) {
+            if (VARIANT_TOKENS.contains(part)) {
+                return true;
+            }
+        }
+        return parts.contains("spawn") && parts.contains("egg");
+    }
+
+    /**
+     * Pieza del ítem dentro de su categoría. Nulo para SHIELD, CURIO y MUSIC, que no tienen sub-filtros.
      * Si no reconoce la palabra, cae en la pieza comodín "otros" de su categoría.
      */
     public static GearPiece pieceOf(GearCategory category, String path) {
@@ -113,10 +132,13 @@ public final class SetResolver {
     }
 
     /**
-     * Set del ítem. El material preferido (el del mod) manda si existe;
-     * si no, se toma del nombre quitando el tipo y las palabras genéricas.
+     * Set del ítem. Los discos no tienen material: van todos en una sola sección por mod.
+     * Para el resto, el material preferido (el del mod) manda; si no existe, se toma del nombre.
      */
     public static GearSet resolve(GearCategory category, String path, String preferredMaterial) {
+        if (category == GearCategory.MUSIC) {
+            return new GearSet(category, null);
+        }
         String material = cleanMaterial(preferredMaterial);
         if (material == null) {
             material = materialFromName(category, path);

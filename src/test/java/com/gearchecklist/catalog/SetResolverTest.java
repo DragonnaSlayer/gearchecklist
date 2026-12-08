@@ -48,6 +48,13 @@ class SetResolverTest {
     }
 
     @Test
+    void musicDiscsShareOneSetWithoutMaterial() {
+        assertEquals(new GearSet(GearCategory.MUSIC, null),
+                SetResolver.resolve(GearCategory.MUSIC, "music_disc_13", "anything"));
+        assertNull(SetResolver.pieceOf(GearCategory.MUSIC, "music_disc_13"));
+    }
+
+    @Test
     void armorPiecesAreRecognized() {
         assertEquals(GearPiece.HELMET, SetResolver.pieceOf(GearCategory.ARMOR, "iron_helmet"));
         assertEquals(GearPiece.CHESTPLATE, SetResolver.pieceOf(GearCategory.ARMOR, "iron_chestplate"));
@@ -88,5 +95,18 @@ class SetResolverTest {
         assertFalse(SetResolver.looksLikeWeapon("elbow_pad"));
         assertFalse(SetResolver.looksLikeWeapon("iron_pickaxe"));
         assertTrue(SetResolver.looksLikeWeapon("battle_axe"));
+    }
+
+    @Test
+    void inventoryVariantsAreExcluded() {
+        assertTrue(SetResolver.isExcludedName("extinction_spear_inventory"));
+        assertFalse(SetResolver.isExcludedName("extinction_spear"));
+    }
+
+    @Test
+    void spawnEggsAreExcludedEvenWhenNamedAfterWeapons() {
+        assertTrue(SetResolver.isExcludedName("roaring_blade_spawn_egg"));
+        assertTrue(SetResolver.isExcludedName("roaring_east_spawn_egg"));
+        assertFalse(SetResolver.isExcludedName("whisper_staff"));
     }
 }

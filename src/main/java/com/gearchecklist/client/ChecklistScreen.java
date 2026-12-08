@@ -12,10 +12,12 @@ import com.gearchecklist.domain.ProgressRules;
 import com.gearchecklist.domain.ProgressStore;
 import com.gearchecklist.domain.ProgressSummary;
 import com.gearchecklist.domain.SectionActions;
-import com.gearchecklist.domain.StatusOrigin;
 import com.gearchecklist.session.ChecklistSession;
 import com.gearchecklist.view.ChecklistFilter;
 import com.gearchecklist.view.ChecklistRow;
+import com.gearchecklist.view.Labels;
+import com.gearchecklist.view.SortMode;
+import com.gearchecklist.view.StatusView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -28,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,10 +40,10 @@ import java.util.Set;
 
 /**
  * Pantalla del checklist.
- * Arriba: pestañas de categoría; debajo, sub-filtros de la categoría activa.
+ * Arriba: categorías (solo las que tienen ítems), sub-filtros y estado (todos, conseguidos, descartados, pendientes).
  * Clic izq: ✓ · Clic der: ✗ · Shift + clic izq: automático · Clic en cabecera: plegar
  * Botón de sección: completa o deshace lo visible de esa sección.
- * Barras: vertical a la derecha, horizontal abajo; Shift + rueda mueve en horizontal.
+ * Búsqueda: texto, @mod, #set, $categoría o pieza.
  */
 public final class ChecklistScreen extends Screen {
 
@@ -50,11 +53,12 @@ public final class ChecklistScreen extends Screen {
     private static final int PILL_H = 16;
     private static final int TITLE_Y = 6;
     private static final int SEARCH_Y = 22;
-    private static final int CATEGORY_Y = 46;
-    private static final int PIECE_Y = 66;
-    private static final int PROGRESS_Y = 88;
-    private static final int BAR_Y = 100;
-    private static final int LIST_TOP = 112;
+    private static final int CATEGORY_Y = 42;
+    private static final int PIECE_Y = 60;
+    private static final int STATUS_Y = 78;
+    private static final int PROGRESS_Y = 98;
+    private static final int BAR_Y = 110;
+    private static final int LIST_TOP = 122;
     private static final int FOOTER_H = 44;
     private static final int TEXT_X = 58;
 
@@ -65,11 +69,12 @@ public final class ChecklistScreen extends Screen {
     private static final int BAD = 0xFF5555;
 
     private static final GearCategory[] TAB_ORDER = {
-            GearCategory.ARMOR, GearCategory.WEAPON, GearCategory.TOOL, GearCategory.CURIO, GearCategory.SHIELD};
+            GearCategory.ARMOR, GearCategory.WEAPON, GearCategory.TOOL,
+            GearCategory.CURIO, GearCategory.SHIELD, GearCategory.MUSIC};
 
     private enum Drag { NONE, VERTICAL, HORIZONTAL }
 
-    /** Botón dibujado a mano: pestañas, sub-filtros y botones de sección. */
+    /** Botón dibujado a mano: pestañas, sub-filtros, estados y botones de sección. */
     private record Pill(int x, int y, int w, int h, String label, boolean selected, Runnable action) {
     }
 
@@ -83,6 +88,11 @@ public final class ChecklistScreen extends Screen {
     private boolean hideExcluded;
     private GearCategory category;
     private GearPiece piece;
+    private StatusView statusView = StatusView.ALL;
+    private static SortMode lastSort = SortMode.GAME_ORDER;
+    private SortMode sortMode = lastSort;
+    private Pill sortButton;
+    private Set<GearCategory> presentCategories = Set.of();
 
     private List<ChecklistRow> rows = List.of();
     private ProgressSummary summary = new ProgressSummary(0, 0, 0);
@@ -105,7 +115,7 @@ public final class ChecklistScreen extends Screen {
         hideObtained = ChecklistConfig.HIDE_OBTAINED.get();
         hideExcluded = ChecklistConfig.HIDE_EXCLUDED.get();
 
-        search = new EditBox(font, MARGIN, SEARCH_Y, Math.min(240, width - 20), 18,
+        search = new EditBox(font, MARGIN, SEARCH_Y, Math.min(260, width - 20), 18,
                 Component.translatable("gui.gearchecklist.search"));
         search.setResponder(text -> {
             scrollY = 0;
@@ -147,9 +157,15 @@ public final class ChecklistScreen extends Screen {
     private void rebuild() {
         ProgressStore store = session.store();
         Catalog catalog = ChecklistSession.catalog();
+        presentCategories = categoriesIn(catalog);
+        if (category != null && !presentCategories.contains(category)) {
+            category = null;
+            piece = null;
+        }
         String query = search == null ? "" : search.getValue();
         rows = ChecklistFilter.build(catalog, store, new ChecklistFilter.Options(
-                query, hideObtained, hideExcluded, collapsed, category, piece, this::categoryLabel));
+                query, hideObtained, hideExcluded, collapsed, category, piece, statusView, sortMode,
+                new Labels(this::categoryLabel, this::pieceLabel)));
         summary = session.summary();
         totalItems = catalog.size();
 
@@ -168,6 +184,14 @@ public final class ChecklistScreen extends Screen {
         shownRevision = store.revision();
     }
 
+    private static Set<GearCategory> categoriesIn(Catalog catalog) {
+        Set<GearCategory> present = EnumSet.noneOf(GearCategory.class);
+        for (CatalogEntry entry : catalog.entries()) {
+            present.add(entry.set().category());
+        }
+        return present;
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         lastMouseX = mouseX;
@@ -183,6 +207,7 @@ public final class ChecklistScreen extends Screen {
         pills.clear();
         drawCategoryRow(g);
         drawPieceRow(g);
+        drawStatusRow(g);
 
         String progress = Component.translatable("gui.gearchecklist.progress",
                 summary.obtained(), summary.total(),
@@ -190,6 +215,7 @@ public final class ChecklistScreen extends Screen {
                 summary.excluded()).getString();
         g.drawString(font, progress, MARGIN, PROGRESS_Y, TEXT, true);
         drawProgressBar(g);
+        drawSortButton(g);
 
         drawList(g);
         drawScrollbars(g);
@@ -198,10 +224,14 @@ public final class ChecklistScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
     }
 
+    /** Solo muestra las categorías que tienen ítems: si Curios no está instalado, su pestaña no aparece. */
     private void drawCategoryRow(GuiGraphics g) {
-        int x = MARGIN;
-        x = addPill(g, x, CATEGORY_Y, tr("gui.gearchecklist.tab.all"), category == null, () -> selectCategory(null));
+        int x = addPill(g, MARGIN, CATEGORY_Y, tr("gui.gearchecklist.tab.all"), category == null,
+                () -> selectCategory(null));
         for (GearCategory tab : TAB_ORDER) {
+            if (!presentCategories.contains(tab)) {
+                continue;
+            }
             x = addPill(g, x, CATEGORY_Y, tr("gui.gearchecklist.tab." + key(tab)), category == tab,
                     () -> selectCategory(tab));
         }
@@ -215,11 +245,18 @@ public final class ChecklistScreen extends Screen {
         if (pieces.isEmpty()) {
             return;
         }
-        int x = MARGIN;
-        x = addPill(g, x, PIECE_Y, tr("gui.gearchecklist.piece.all"), piece == null, () -> selectPiece(null));
+        int x = addPill(g, MARGIN, PIECE_Y, tr("gui.gearchecklist.piece.all"), piece == null,
+                () -> selectPiece(null));
         for (GearPiece option : pieces) {
-            x = addPill(g, x, PIECE_Y, tr("gui.gearchecklist.piece." + option.name().toLowerCase(Locale.ROOT)),
-                    piece == option, () -> selectPiece(option));
+            x = addPill(g, x, PIECE_Y, pieceLabel(option), piece == option, () -> selectPiece(option));
+        }
+    }
+
+    private void drawStatusRow(GuiGraphics g) {
+        int x = MARGIN;
+        for (StatusView view : StatusView.values()) {
+            x = addPill(g, x, STATUS_Y, tr("gui.gearchecklist.status." + view.name().toLowerCase(Locale.ROOT)),
+                    statusView == view, () -> selectStatus(view));
         }
     }
 
@@ -242,6 +279,16 @@ public final class ChecklistScreen extends Screen {
 
     private static boolean contains(Pill pill, double x, double y) {
         return x >= pill.x() && x < pill.x() + pill.w() && y >= pill.y() && y < pill.y() + pill.h();
+    }
+
+    /** Botón de orden a la derecha de la línea de progreso. Clic izq: siguiente; clic der: anterior. */
+    private void drawSortButton(GuiGraphics g) {
+        String text = tr("gui.gearchecklist.sort.label") + ": "
+                + tr("gui.gearchecklist.sort." + sortMode.name().toLowerCase(Locale.ROOT));
+        int w = font.width(text) + 16;
+        sortButton = new Pill(width - MARGIN - w, PROGRESS_Y - 5, w, PILL_H, text,
+                sortMode != SortMode.GAME_ORDER, () -> { });
+        drawPill(g, sortButton, contains(sortButton, lastMouseX, lastMouseY));
     }
 
     private void drawProgressBar(GuiGraphics g) {
@@ -303,11 +350,6 @@ public final class ChecklistScreen extends Screen {
             int strike = font.width(entry.name());
             g.fill(textX, y + 9, textX + strike, y + 10, color);
         }
-
-        if (progress.origin() != StatusOrigin.NONE) {
-            String origin = tr("gui.gearchecklist.origin." + progress.origin().name().toLowerCase(Locale.ROOT));
-            g.drawString(font, origin, viewRight - font.width(origin) - 6, y + 5, DIM, false);
-        }
     }
 
     /** Botón de la cabecera de sección. Fijo a la derecha: no se desplaza con la barra horizontal. */
@@ -364,6 +406,13 @@ public final class ChecklistScreen extends Screen {
             return true;
         }
         if (button == 0 && startScrollbarDrag(mouseX, mouseY)) {
+            return true;
+        }
+        if (sortButton != null && contains(sortButton, mouseX, mouseY)) {
+            sortMode = button == 1 ? sortMode.previous() : sortMode.next();
+            lastSort = sortMode;
+            scrollY = 0;
+            rebuild();
             return true;
         }
         for (Pill pill : pills) {
@@ -485,6 +534,12 @@ public final class ChecklistScreen extends Screen {
         rebuild();
     }
 
+    private void selectStatus(StatusView selected) {
+        statusView = selected;
+        scrollY = 0;
+        rebuild();
+    }
+
     private int listBottom() {
         return Math.max(LIST_TOP + ROW_HEIGHT, height - FOOTER_H);
     }
@@ -529,6 +584,10 @@ public final class ChecklistScreen extends Screen {
 
     private String categoryLabel(GearCategory value) {
         return tr("gui.gearchecklist.category." + key(value));
+    }
+
+    private String pieceLabel(GearPiece value) {
+        return tr("gui.gearchecklist.piece." + value.name().toLowerCase(Locale.ROOT));
     }
 
     private static String key(GearCategory value) {

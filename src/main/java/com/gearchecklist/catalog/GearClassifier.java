@@ -5,9 +5,9 @@ import com.gearchecklist.domain.GearCategory;
 import java.util.Optional;
 
 /**
- * Decide si un ítem es equipo y de qué categoría.
- * Primero excluye bloques, comida y pociones.
- * Luego: ARMOR > SHIELD > WEAPON por nombre > TOOL > WEAPON por clase > CURIO.
+ * Decide si un ítem entra al checklist y en qué categoría.
+ * Primero excluye lo que no es equipo ni disco: bloques, comida, pociones y lo marcado como excluido.
+ * Luego: MUSIC > ARMOR > SHIELD > WEAPON por nombre > TOOL > WEAPON por clase > CURIO.
  */
 public final class GearClassifier {
 
@@ -15,8 +15,11 @@ public final class GearClassifier {
     }
 
     public static Optional<GearCategory> classify(GearTraits traits) {
-        if (traits.block() || traits.food() || traits.potion()) {
+        if (traits.excluded() || traits.block() || traits.food() || traits.potion()) {
             return Optional.empty();
+        }
+        if (traits.music()) {
+            return Optional.of(GearCategory.MUSIC);
         }
         if (traits.armor()) {
             return Optional.of(GearCategory.ARMOR);
