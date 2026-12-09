@@ -71,5 +71,21 @@
   "gui.gearchecklist.craftable": "Craftable now",
   "gui.gearchecklist.recipe.button": "Recipe",
   "gui.gearchecklist.recipe.title": "Recipe",
-  "gui.gearchecklist.achievement.near": "1 left to complete"
+  "gui.gearchecklist.achievement.near": "1 left to complete",
+  "gui.gearchecklist.options": "Options",
+  "gui.gearchecklist.opt.hide_obtained": "Hide ✓",
+  "gui.gearchecklist.opt.hide_excluded": "Hide ✗",
+  "gui.gearchecklist.opt.hide_completed": "Hide completed mods",
+  "gui.gearchecklist.opt.near": "1 left alert",
+  "gui.gearchecklist.help.title": "Shortcuts",
+  "gui.gearchecklist.help.close": "Click to close",
+  "gui.gearchecklist.help.check": "Left click: ✓ · Right click: ✗",
+  "gui.gearchecklist.help.auto": "Shift + left click: back to automatic",
+  "gui.gearchecklist.help.collapse": "Click a header: collapse or expand",
+  "gui.gearchecklist.help.complete": "Complete: marks the visible items of a section",
+  "gui.gearchecklist.help.search": "Search: text, @mod, #set, $category",
+  "gui.gearchecklist.help.sort": "Sort: left click next, right click previous",
+  "gui.gearchecklist.help.recipe": "Recipe: opens JEI or the built-in recipe",
+  "gui.gearchecklist.view.tree_short": "Tree",
+  "gui.gearchecklist.view.mods_short": "Mods"
 }

@@ -22,7 +22,6 @@ import com.gearchecklist.view.SortMode;
 import com.gearchecklist.view.StatusView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -48,30 +47,39 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Pantalla del checklist.
- * Vista de árbol (mod → set → ítems) o vista de mods (una barra por mod; clic abre ese mod).
- * Clic izq: ✓ · Clic der: ✗ · Shift + clic izq: automático · Clic en cabecera: plegar
- * Botón de sección: completa o deshace lo visible. Botón Receta: muestra la receta del ítem.
+ * Pantalla del checklist, con la misma organización que la maqueta:
+ * encabezado con Opciones y cerrar; búsqueda con Árbol/Mods; categorías; sub-filtros; estados con orden;
+ * progreso; lista de mods, sets e ítems; pie con contador y ayuda. Las opciones van en un panel aparte.
  */
 public final class ChecklistScreen extends Screen {
 
-    private static final int MARGIN = 10;
-    private static final int SCROLLBAR = 8;
+    private static final int CARD_MARGIN = 10;
+    private static final int PAD = 10;
     private static final int ROW_HEIGHT = 18;
     private static final int PILL_H = 16;
-    private static final int TITLE_Y = 6;
-    private static final int SEARCH_Y = 22;
-    private static final int CATEGORY_Y = 42;
-    private static final int PIECE_Y = 60;
-    private static final int STATUS_Y = 78;
-    private static final int PROGRESS_Y = 98;
-    private static final int BAR_Y = 110;
-    private static final int LIST_TOP = 122;
-    private static final int FOOTER_H = 44;
-    private static final int TEXT_X = 58;
-    private static final int PANEL_W = 150;
-    private static final int PANEL_H = 110;
+    private static final int TEXT_X = 68;
+    private static final int PANEL_W = 210;
+    private static final int HELP_W = 280;
+    private static final int HELP_H = 140;
 
+    private static final int OVERLAY = 0xB0000000;
+    private static final int CARD_BG = 0xF0141414;
+    private static final int CARD_EDGE = 0xFF2E2E2E;
+    private static final int PANEL_BG = 0xFF1C1C1C;
+    private static final int ROW_MOD_BG = 0xFF262626;
+    private static final int SEG_BG = 0xFF1F1F1F;
+    private static final int SEG_HOVER = 0xFF333333;
+    private static final int SEG_SELECTED = 0xFF3E7A2E;
+    private static final int SEG_BORDER = 0xFF4A4A4A;
+    private static final int SEG_SELECTED_BORDER = 0xFF9BE37A;
+    private static final int DANGER_BORDER = 0xFFB04A4A;
+    private static final int BAR_BG = 0xFF333333;
+    private static final int BAR_FILL = 0xFF4CAF50;
+    private static final int SWITCH_OFF = 0xFF4A4A4A;
+    private static final int SWITCH_ON = 0xFF4CAF50;
+    private static final int KNOB = 0xFFEEEEEE;
+    private static final int BOX_EDGE = 0xFF6A6A6A;
+    private static final int BOX_FILL = 0xFF1E1E1E;
     private static final int TEXT = 0xFFFFFF;
     private static final int SUBTLE = 0xE0E0E0;
     private static final int DIM = 0x8C8C8C;
@@ -89,34 +97,49 @@ public final class ChecklistScreen extends Screen {
 
     private enum ViewMode { TREE, MODS }
 
+    /** Posiciones de la pantalla, calculadas en cada cuadro a partir del tamaño de la ventana. */
+    private record Layout(int left, int top, int right, int bottom, int searchY, int categoryY, int pieceY,
+                          int statusY, int progressY, int listTop, int listBottom, int footerY,
+                          boolean pieceRow, boolean treeMode) {
+    }
+
     /** Botón dibujado a mano. */
     private record Pill(int x, int y, int w, int h, String label, boolean selected, Runnable action) {
+    }
+
+    /** Zona clicable sin dibujo propio (filas del panel de opciones). */
+    private record Hit(int x, int y, int w, int h, Runnable action) {
     }
 
     private final ChecklistSession session = ChecklistSession.get();
     private final Set<String> collapsed = new HashSet<>();
     private final Map<String, ItemStack> icons = new HashMap<>();
     private final List<Pill> pills = new ArrayList<>();
+    private final List<Hit> panelHits = new ArrayList<>();
 
     private EditBox search;
+    private Layout layout;
     private boolean hideObtained;
     private boolean hideExcluded;
+    private boolean hideCompletedMods;
+    private boolean craftableOnly;
+    private boolean optionsOpen;
+    private boolean helpOpen;
+    private boolean resetArmed;
+    private ViewMode viewMode = ViewMode.TREE;
     private GearCategory category;
     private GearPiece piece;
     private StatusView statusView = StatusView.ALL;
     private Set<GearCategory> presentCategories = Set.of();
     private static SortMode lastSort = SortMode.GAME_ORDER;
     private SortMode sortMode = lastSort;
-    private ViewMode viewMode = ViewMode.TREE;
-    private boolean hideCompletedMods;
-    private boolean craftableOnly;
     private Set<String> craftableCache = Set.of();
     private String craftableKey = "";
-    private boolean resetArmed;
     private String flashText = "";
     private long flashUntil;
     private Pill sortButton;
-    private Pill resetButton;
+    private Hit optionsBox;
+    private Hit resetHit;
 
     private List<RecipeIndex.Recipe> openRecipes;
     private int openIndex;
@@ -144,9 +167,9 @@ public final class ChecklistScreen extends Screen {
     protected void init() {
         hideObtained = ChecklistConfig.HIDE_OBTAINED.get();
         hideExcluded = ChecklistConfig.HIDE_EXCLUDED.get();
+        layout = computeLayout();
 
-        search = new EditBox(font, MARGIN, SEARCH_Y, Math.min(260, width - 20), 18,
-                Component.translatable("gui.gearchecklist.search"));
+        search = new EditBox(font, 0, 0, 100, 18, Component.translatable("gui.gearchecklist.search"));
         search.setResponder(text -> {
             scrollY = 0;
             rebuild();
@@ -154,34 +177,7 @@ public final class ChecklistScreen extends Screen {
         addRenderableWidget(search);
         setInitialFocus(search);
 
-        addRenderableWidget(Button.builder(obtainedLabel(), button -> {
-            hideObtained = !hideObtained;
-            button.setMessage(obtainedLabel());
-            rebuild();
-        }).bounds(width - 232, SEARCH_Y, 110, 18).build());
-
-        addRenderableWidget(Button.builder(excludedLabel(), button -> {
-            hideExcluded = !hideExcluded;
-            button.setMessage(excludedLabel());
-            rebuild();
-        }).bounds(width - 116, SEARCH_Y, 106, 18).build());
-
-        addRenderableWidget(Button.builder(Component.translatable("gui.gearchecklist.close"), button -> onClose())
-                .bounds(width - 90, TITLE_Y - 3, 80, 16).build());
-
         rebuild();
-    }
-
-    private Component obtainedLabel() {
-        return Component.translatable("gui.gearchecklist.hide_obtained", yesNo(hideObtained));
-    }
-
-    private Component excludedLabel() {
-        return Component.translatable("gui.gearchecklist.hide_excluded", yesNo(hideExcluded));
-    }
-
-    private static Component yesNo(boolean value) {
-        return Component.translatable(value ? "gui.gearchecklist.yes" : "gui.gearchecklist.no");
     }
 
     private void rebuild() {
@@ -211,9 +207,9 @@ public final class ChecklistScreen extends Screen {
                 visibleItems++;
                 contentWidth = Math.max(contentWidth, TEXT_X + font.width(item.entry().name()) + 12);
             } else if (row instanceof ChecklistRow.SetHeader set) {
-                contentWidth = Math.max(contentWidth, 8 + font.width(setLabel(set.set())) + 90);
+                contentWidth = Math.max(contentWidth, 18 + font.width(setLabel(set.set())) + 110);
             } else if (row instanceof ChecklistRow.ModHeader mod) {
-                contentWidth = Math.max(contentWidth, 4 + font.width(mod.modName()) + 60);
+                contentWidth = Math.max(contentWidth, 6 + font.width(mod.modName()) + 60);
             }
         }
         shownRevision = store.revision();
@@ -245,6 +241,25 @@ public final class ChecklistScreen extends Screen {
         return present;
     }
 
+    private Layout computeLayout() {
+        int left = CARD_MARGIN;
+        int top = CARD_MARGIN;
+        int right = width - CARD_MARGIN;
+        int bottom = height - CARD_MARGIN;
+        boolean treeMode = viewMode == ViewMode.TREE;
+        boolean pieceRow = treeMode && category != null && !GearPiece.forCategory(category).isEmpty();
+        int searchY = top + 30;
+        int categoryY = top + 56;
+        int pieceY = categoryY + 20;
+        int statusY = pieceRow ? pieceY + 20 : categoryY + 20;
+        int progressY = treeMode ? statusY + 22 : categoryY + 20;
+        int footerY = bottom - 22;
+        int listTop = progressY + 24;
+        int listBottom = Math.max(listTop + ROW_HEIGHT, footerY - 12);
+        return new Layout(left, top, right, bottom, searchY, categoryY, pieceY, statusY, progressY,
+                listTop, listBottom, footerY, pieceRow, treeMode);
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         lastMouseX = mouseX;
@@ -252,187 +267,192 @@ public final class ChecklistScreen extends Screen {
         if (session.store().revision() != shownRevision) {
             rebuild();
         }
+        layout = computeLayout();
+        int segW = segWidth(tr("gui.gearchecklist.view.tree_short"), tr("gui.gearchecklist.view.mods_short"));
+        search.setX(layout.left() + PAD);
+        search.setY(layout.searchY());
+        search.setWidth(Math.max(60, layout.right() - PAD - segW - 6 - (layout.left() + PAD)));
         clampScroll();
 
-        g.fill(0, 0, width, height, 0xC8101010);
-        g.drawString(font, title.getString(), MARGIN, TITLE_Y, TEXT, true);
-        if (System.currentTimeMillis() < flashUntil) {
-            g.drawString(font, flashText, MARGIN + 150, TITLE_Y, OK, true);
-        }
+        g.fill(0, 0, width, height, OVERLAY);
+        g.fill(layout.left(), layout.top(), layout.right(), layout.bottom(), CARD_BG);
+        g.fill(layout.left(), layout.top(), layout.right(), layout.top() + 1, CARD_EDGE);
+        g.fill(layout.left(), layout.bottom() - 1, layout.right(), layout.bottom(), CARD_EDGE);
+        g.fill(layout.left(), layout.top(), layout.left() + 1, layout.bottom(), CARD_EDGE);
+        g.fill(layout.right() - 1, layout.top(), layout.right(), layout.bottom(), CARD_EDGE);
 
         pills.clear();
-        drawCategoryRow(g);
-        drawPieceRow(g);
-        drawStatusRow(g);
-
-        String progress = Component.translatable("gui.gearchecklist.progress",
-                summary.obtained(), summary.total(),
-                String.format(Locale.ROOT, "%.1f", summary.percent()),
-                summary.excluded()).getString();
-        g.drawString(font, progress, MARGIN, PROGRESS_Y, TEXT, true);
-        drawProgressBar(g);
-        drawSortButton(g);
-
-        drawList(g);
-        drawScrollbars(g);
-        drawFooter(g);
-        if (openRecipes != null) {
-            drawRecipePanel(g);
+        drawHeader(g, layout);
+        drawSearchSegments(g, layout);
+        if (layout.treeMode()) {
+            drawCategoryRow(g, layout);
+            if (layout.pieceRow()) {
+                drawPieceRow(g, layout);
+            }
+            drawStatusRow(g, layout);
+        } else {
+            drawSortOnly(g, layout);
         }
+        drawProgress(g, layout);
+        drawList(g, layout);
+        drawScrollbars(g, layout);
+        drawFooter(g, layout);
+        drawOverlays(g, layout);
 
         super.render(g, mouseX, mouseY, partialTick);
     }
 
-    /** Pestañas de categoría; a la derecha, el cambio entre vista de árbol y vista de mods. */
-    private void drawCategoryRow(GuiGraphics g) {
-        addPill(g, MARGIN, CATEGORY_Y, tr("gui.gearchecklist.tab.all"), category == null,
+    /** Título, mensaje breve y los botones de la derecha: Opciones y cerrar. */
+    private void drawHeader(GuiGraphics g, Layout l) {
+        g.drawString(font, title.getString(), l.left() + PAD, l.top() + 9, TEXT, true);
+        if (System.currentTimeMillis() < flashUntil) {
+            g.drawString(font, flashText, l.left() + 150, l.top() + 9, OK, true);
+        }
+        int closeW = 16;
+        int closeX = l.right() - PAD - closeW;
+        Pill close = new Pill(closeX, l.top() + 5, closeW, PILL_H, "×", false, this::onClose);
+        pills.add(close);
+        drawPill(g, close, contains(close, lastMouseX, lastMouseY));
+
+        String options = tr("gui.gearchecklist.options");
+        int optionsW = font.width(options) + 14;
+        int optionsX = closeX - 6 - optionsW;
+        Pill optionsPill = new Pill(optionsX, l.top() + 5, optionsW, PILL_H, options, optionsOpen, this::toggleOptions);
+        pills.add(optionsPill);
+        drawPill(g, optionsPill, contains(optionsPill, lastMouseX, lastMouseY));
+    }
+
+    /** Selector Árbol / Mods, a la derecha de la búsqueda. */
+    private void drawSearchSegments(GuiGraphics g, Layout l) {
+        String tree = tr("gui.gearchecklist.view.tree_short");
+        String mods = tr("gui.gearchecklist.view.mods_short");
+        int x = l.right() - PAD - segWidth(tree, mods);
+        x = addSeg(g, x, l.searchY(), tree, viewMode == ViewMode.TREE, () -> setViewMode(ViewMode.TREE));
+        addSeg(g, x, l.searchY(), mods, viewMode == ViewMode.MODS, () -> setViewMode(ViewMode.MODS));
+    }
+
+    private void drawCategoryRow(GuiGraphics g, Layout l) {
+        int x = addPill(g, l.left() + PAD, l.categoryY(), tr("gui.gearchecklist.tab.all"), category == null,
                 () -> selectCategory(null));
-        int x = MARGIN + font.width(tr("gui.gearchecklist.tab.all")) + 20;
         for (GearCategory tab : TAB_ORDER) {
             if (!presentCategories.contains(tab)) {
                 continue;
             }
-            String text = tr("gui.gearchecklist.tab." + key(tab));
-            x = addPill(g, x, CATEGORY_Y, text, category == tab, () -> selectCategory(tab));
+            x = addPill(g, x, l.categoryY(), tr("gui.gearchecklist.tab." + key(tab)), category == tab,
+                    () -> selectCategory(tab));
         }
-        String viewText = tr(viewMode == ViewMode.TREE ? "gui.gearchecklist.view.mods" : "gui.gearchecklist.view.tree");
-        addRightPill(g, CATEGORY_Y, viewText, false, this::toggleViewMode);
     }
 
-    private void drawPieceRow(GuiGraphics g) {
-        if (category == null || viewMode == ViewMode.MODS) {
-            return;
-        }
-        List<GearPiece> pieces = GearPiece.forCategory(category);
-        if (pieces.isEmpty()) {
-            return;
-        }
-        int x = addPill(g, MARGIN, PIECE_Y, tr("gui.gearchecklist.piece.all"), piece == null,
+    private void drawPieceRow(GuiGraphics g, Layout l) {
+        int x = addPill(g, l.left() + PAD, l.pieceY(), tr("gui.gearchecklist.piece.all"), piece == null,
                 () -> selectPiece(null));
-        for (GearPiece option : pieces) {
-            x = addPill(g, x, PIECE_Y, pieceLabel(option), piece == option, () -> selectPiece(option));
+        for (GearPiece option : GearPiece.forCategory(category)) {
+            x = addPill(g, x, l.pieceY(), pieceLabel(option), piece == option, () -> selectPiece(option));
         }
     }
 
-    /** Estados y filtro de fabricables; a la derecha, el interruptor de mods completos. */
-    private void drawStatusRow(GuiGraphics g) {
-        int x = MARGIN;
+    /** Estados en un selector y, a la derecha, el botón de orden. */
+    private void drawStatusRow(GuiGraphics g, Layout l) {
+        int x = l.left() + PAD;
         for (StatusView view : StatusView.values()) {
-            x = addPill(g, x, STATUS_Y, tr("gui.gearchecklist.status." + view.name().toLowerCase(Locale.ROOT)),
+            x = addSeg(g, x, l.statusY(), tr("gui.gearchecklist.status." + view.name().toLowerCase(Locale.ROOT)),
                     statusView == view, () -> selectStatus(view));
         }
-        addPill(g, x, STATUS_Y, tr("gui.gearchecklist.craftable"), craftableOnly, this::toggleCraftable);
-        String text = tr("gui.gearchecklist.hide_completed_mods") + " " + yesNoText(hideCompletedMods);
-        addRightPill(g, STATUS_Y, text, hideCompletedMods, this::toggleHideCompletedMods);
+        drawSortPill(g, l, l.statusY());
     }
 
-    private int addPill(GuiGraphics g, int x, int y, String text, boolean selected, Runnable action) {
-        Pill pill = new Pill(x, y, font.width(text) + 16, PILL_H, text, selected, action);
-        pills.add(pill);
-        drawPill(g, pill, contains(pill, lastMouseX, lastMouseY));
-        return x + pill.w() + 4;
+    /** En la vista de mods no hay categorías ni estados: solo el orden, a la derecha de la fila de categorías. */
+    private void drawSortOnly(GuiGraphics g, Layout l) {
+        drawSortPill(g, l, l.categoryY());
     }
 
-    /** Botón alineado a la derecha de la fila indicada. */
-    private void addRightPill(GuiGraphics g, int y, String text, boolean selected, Runnable action) {
-        int w = font.width(text) + 16;
-        Pill pill = new Pill(width - MARGIN - w, y, w, PILL_H, text, selected, action);
-        pills.add(pill);
-        drawPill(g, pill, contains(pill, lastMouseX, lastMouseY));
-    }
-
-    private void drawPill(GuiGraphics g, Pill pill, boolean hovered) {
-        int border = pill.selected() ? 0xFF9BE37A : 0xFF6A6A6A;
-        int fill = pill.selected() ? 0xFF3E7A2E : hovered ? 0xFF4C4C4C : 0xFF2B2B2B;
-        g.fill(pill.x(), pill.y(), pill.x() + pill.w(), pill.y() + pill.h(), border);
-        g.fill(pill.x() + 1, pill.y() + 1, pill.x() + pill.w() - 1, pill.y() + pill.h() - 1, fill);
-        int textX = pill.x() + (pill.w() - font.width(pill.label())) / 2;
-        int textY = pill.y() + (pill.h() - 9) / 2 + 1;
-        g.drawString(font, pill.label(), textX, textY, pill.selected() ? TEXT : SUBTLE, false);
-    }
-
-    private static boolean contains(Pill pill, double x, double y) {
-        return x >= pill.x() && x < pill.x() + pill.w() && y >= pill.y() && y < pill.y() + pill.h();
-    }
-
-    /** Botón de orden a la derecha de la línea de progreso. Clic izq: siguiente; clic der: anterior. */
-    private void drawSortButton(GuiGraphics g) {
+    private void drawSortPill(GuiGraphics g, Layout l, int y) {
         String text = tr("gui.gearchecklist.sort.label") + ": "
                 + tr("gui.gearchecklist.sort." + sortMode.name().toLowerCase(Locale.ROOT));
-        int w = font.width(text) + 16;
-        sortButton = new Pill(width - MARGIN - w, PROGRESS_Y - 5, w, PILL_H, text,
-                sortMode != SortMode.GAME_ORDER, () -> { });
+        int w = font.width(text) + 14;
+        sortButton = new Pill(l.right() - PAD - w, y, w, PILL_H, text, sortMode != SortMode.GAME_ORDER, () -> { });
         drawPill(g, sortButton, contains(sortButton, lastMouseX, lastMouseY));
     }
 
-    private void drawProgressBar(GuiGraphics g) {
-        int barWidth = viewWidth();
+    /** Texto de progreso y barra debajo, a todo el ancho. */
+    private void drawProgress(GuiGraphics g, Layout l) {
+        String text = Component.translatable("gui.gearchecklist.progress",
+                summary.obtained(), summary.total(),
+                String.format(Locale.ROOT, "%.1f", summary.percent()),
+                summary.excluded()).getString();
+        g.drawString(font, text, l.left() + PAD, l.progressY(), SUBTLE, false);
+        int barLeft = l.left() + PAD;
+        int barWidth = l.right() - PAD - barLeft;
         int filled = (int) Math.round(barWidth * summary.percent() / 100.0);
-        g.fill(MARGIN, BAR_Y, MARGIN + barWidth, BAR_Y + 5, 0xFF333333);
-        g.fill(MARGIN, BAR_Y, MARGIN + filled, BAR_Y + 5, 0xFF4CAF50);
+        g.fill(barLeft, l.progressY() + 12, barLeft + barWidth, l.progressY() + 16, BAR_BG);
+        g.fill(barLeft, l.progressY() + 12, barLeft + filled, l.progressY() + 16, BAR_FILL);
     }
 
-    private void drawList(GuiGraphics g) {
-        int bottom = listBottom();
-        int viewRight = width - MARGIN - SCROLLBAR;
-        g.enableScissor(MARGIN, LIST_TOP, viewRight, bottom);
+    private void drawList(GuiGraphics g, Layout l) {
+        int viewLeft = l.left() + PAD;
+        int viewRight = l.right() - 12;
+        g.enableScissor(viewLeft, l.listTop(), viewRight, l.listBottom());
         int first = Math.max(0, (int) (scrollY / ROW_HEIGHT));
-        int last = Math.min(rows.size(), first + (bottom - LIST_TOP) / ROW_HEIGHT + 2);
+        int visible = (l.listBottom() - l.listTop()) / ROW_HEIGHT + 2;
+        int last = Math.min(rows.size(), first + visible);
         for (int i = first; i < last; i++) {
-            int y = LIST_TOP + i * ROW_HEIGHT - (int) scrollY;
-            drawRow(g, rows.get(i), y, viewRight, bottom);
+            int y = l.listTop() + i * ROW_HEIGHT - (int) scrollY;
+            drawRow(g, rows.get(i), y, viewLeft, viewRight);
         }
         g.disableScissor();
     }
 
-    private void drawRow(GuiGraphics g, ChecklistRow row, int y, int viewRight, int bottom) {
-        int x0 = MARGIN - (int) scrollX;
+    private void drawRow(GuiGraphics g, ChecklistRow row, int y, int viewLeft, int viewRight) {
+        int x0 = viewLeft - (int) scrollX;
         if (row instanceof ChecklistRow.ModHeader mod) {
             if (viewMode == ViewMode.MODS) {
-                drawModBar(g, mod, y, viewRight);
+                drawModBar(g, mod, y, viewLeft, viewRight);
             } else {
-                g.fill(MARGIN, y, viewRight, y + ROW_HEIGHT - 2, 0xFF2A2A3A);
-                String text = (mod.collapsed() ? "[+] " : "[-] ")
-                        + mod.modName() + "  " + mod.obtained() + "/" + mod.total();
-                g.drawString(font, text, x0 + 4, y + 4, TEXT, false);
+                g.fill(viewLeft, y, viewRight, y + ROW_HEIGHT - 2, ROW_MOD_BG);
+                g.drawString(font, (mod.collapsed() ? "[+] " : "[-] ") + mod.modName(), x0 + 6, y + 5, TEXT, false);
+                String counts = mod.obtained() + " / " + mod.total();
+                g.drawString(font, counts, viewRight - 6 - font.width(counts), y + 5, SUBTLE, false);
             }
         } else if (row instanceof ChecklistRow.SetHeader set) {
-            String text = (set.collapsed() ? "[+] " : "[-] ")
-                    + setLabel(set.set()) + "  " + set.obtained() + "/" + set.total();
-            g.drawString(font, text, x0 + 8, y + 4, SUBTLE, false);
-            drawSectionButton(g, set, y, viewRight, bottom);
+            String text = (set.collapsed() ? "[+] " : "[-] ") + setLabel(set.set());
+            g.drawString(font, text, x0 + 18, y + 5, SUBTLE, false);
+            String counts = set.obtained() + "/" + set.total();
+            g.drawString(font, counts, x0 + 18 + font.width(text) + 8, y + 5, DIM, false);
+            drawSectionButton(g, set, y, viewRight);
         } else if (row instanceof ChecklistRow.ItemRow item) {
             drawItem(g, item.entry(), item.progress(), x0, y, viewRight);
         }
     }
 
     /** Fila de mod en la vista de mods: nombre, barra de avance y porcentaje. */
-    private void drawModBar(GuiGraphics g, ChecklistRow.ModHeader mod, int y, int viewRight) {
-        g.fill(MARGIN, y, viewRight, y + ROW_HEIGHT - 2, 0xFF2A2A3A);
-        g.drawString(font, mod.modName(), MARGIN + 6, y + 4, TEXT, false);
-        int barRight = viewRight - 96;
-        int barLeft = barRight - 160;
+    private void drawModBar(GuiGraphics g, ChecklistRow.ModHeader mod, int y, int viewLeft, int viewRight) {
+        g.fill(viewLeft, y, viewRight, y + ROW_HEIGHT - 2, ROW_MOD_BG);
+        g.drawString(font, mod.modName(), viewLeft + 6, y + 5, TEXT, false);
+        int barRight = viewRight - 110;
+        int barLeft = barRight - 150;
         double ratio = mod.total() == 0 ? 0 : (double) mod.obtained() / mod.total();
-        g.fill(barLeft, y + 4, barRight, y + 10, 0xFF333333);
-        g.fill(barLeft, y + 4, barLeft + (int) Math.round(160 * ratio), y + 10, 0xFF4CAF50);
-        String counts = mod.obtained() + "/" + mod.total() + "  " + String.format(Locale.ROOT, "%.0f%%", ratio * 100);
-        g.drawString(font, counts, barRight + 8, y + 4, SUBTLE, false);
+        g.fill(barLeft, y + 6, barRight, y + 10, BAR_BG);
+        g.fill(barLeft, y + 6, barLeft + (int) Math.round(150 * ratio), y + 10, BAR_FILL);
+        String counts = mod.obtained() + " / " + mod.total() + "  " + String.format(Locale.ROOT, "%.0f%%", ratio * 100);
+        g.drawString(font, counts, barRight + 8, y + 5, SUBTLE, false);
     }
 
-    /** Fila de ítem: casilla, icono, nombre, botón de receta si existe, y fecha si ya se consiguió. */
+    /** Fila de ítem: casilla, icono, nombre, y a la derecha la fecha y el botón Receta. */
     private void drawItem(GuiGraphics g, CatalogEntry entry, ProgressEntry progress, int x0, int y, int viewRight) {
-        int boxX = x0 + 16;
-        g.fill(boxX, y + 2, boxX + 12, y + 14, 0xFF777777);
-        g.fill(boxX + 1, y + 3, boxX + 11, y + 13, 0xFF1E1E1E);
+        int boxX = x0 + 30;
+        g.fill(boxX, y + 3, boxX + 12, y + 15, BOX_EDGE);
+        g.fill(boxX + 1, y + 4, boxX + 11, y + 14, BOX_FILL);
         if (progress.status() == ItemStatus.OBTAINED) {
-            g.drawString(font, "✓", boxX + 2, y + 3, OK, false);
+            g.fill(boxX + 1, y + 4, boxX + 11, y + 14, SWITCH_ON);
+            g.drawString(font, "✓", boxX + 2, y + 4, 0xFF101010, false);
         } else if (progress.status() == ItemStatus.EXCLUDED) {
-            g.drawString(font, "✗", boxX + 2, y + 3, BAD, false);
+            g.fill(boxX + 1, y + 4, boxX + 11, y + 14, 0xFF5A2A2A);
+            g.drawString(font, "✗", boxX + 2, y + 4, BAD, false);
         }
 
         ItemStack icon = icon(entry.id());
         if (!icon.isEmpty()) {
-            g.renderItem(icon, x0 + 34, y + 1);
+            g.renderItem(icon, x0 + 48, y + 1);
         }
 
         int textX = x0 + TEXT_X;
@@ -445,7 +465,7 @@ public final class ChecklistScreen extends Screen {
 
         int rightEdge = viewRight - 6;
         boolean hasRecipe = JeiState.isAvailable() || RecipeIndex.get().containsKey(entry.id());
-        if (hasRecipe && y + 1 >= LIST_TOP && y + ROW_HEIGHT - 3 <= listBottom()) {
+        if (hasRecipe && y + 1 >= layout.listTop() && y + ROW_HEIGHT - 3 <= layout.listBottom()) {
             String text = tr("gui.gearchecklist.recipe.button");
             int w = font.width(text) + 14;
             Pill pill = new Pill(viewRight - w - 4, y + 1, w, ROW_HEIGHT - 4, text, false, () -> openRecipe(entry));
@@ -459,11 +479,11 @@ public final class ChecklistScreen extends Screen {
         }
     }
 
-    /** Botón de la cabecera de sección. Fijo a la derecha: no se desplaza con la barra horizontal. */
-    private void drawSectionButton(GuiGraphics g, ChecklistRow.SetHeader set, int y, int viewRight, int bottom) {
+    /** Botón de la cabecera de sección: completa lo visible, o deshace si ya está todo. */
+    private void drawSectionButton(GuiGraphics g, ChecklistRow.SetHeader set, int y, int viewRight) {
         int top = y + 1;
         int buttonH = ROW_HEIGHT - 4;
-        if (top < LIST_TOP || top + buttonH > bottom) {
+        if (top < layout.listTop() || top + buttonH > layout.listBottom()) {
             return;
         }
         boolean done = SectionActions.allObtained(session.store(), set.visibleIds());
@@ -474,22 +494,140 @@ public final class ChecklistScreen extends Screen {
         drawPill(g, pill, contains(pill, lastMouseX, lastMouseY));
     }
 
-    /** Ventana con la receta: cuadrícula de ingredientes, flecha y resultado. Navegable si hay varias. */
+    private void drawScrollbars(GuiGraphics g, Layout l) {
+        int viewH = l.listBottom() - l.listTop();
+        int contentH = rows.size() * ROW_HEIGHT;
+        int trackX = l.right() - 6;
+        g.fill(trackX, l.listTop(), trackX + 4, l.listBottom(), 0xFF202020);
+        if (contentH > viewH) {
+            int thumb = Math.max(16, viewH * viewH / contentH);
+            int thumbY = l.listTop() + (int) ((viewH - thumb) * (scrollY / maxScrollY()));
+            g.fill(trackX, thumbY, trackX + 4, thumbY + thumb, 0xFF9E9E9E);
+        }
+
+        int viewLeft = l.left() + PAD;
+        int trackY = l.footerY() - 7;
+        g.fill(viewLeft, trackY, viewLeft + viewWidth(), trackY + 4, 0xFF202020);
+        if (contentWidth > viewWidth()) {
+            int thumb = Math.max(16, viewWidth() * viewWidth() / contentWidth);
+            int thumbX = viewLeft + (int) ((viewWidth() - thumb) * (scrollX / maxScrollX()));
+            g.fill(thumbX, trackY, thumbX + thumb, trackY + 4, 0xFF9E9E9E);
+        }
+    }
+
+    /** Contador a la izquierda y el botón de ayuda a la derecha. */
+    private void drawFooter(GuiGraphics g, Layout l) {
+        int first = rows.isEmpty() ? 0 : Math.max(0, (int) (scrollY / ROW_HEIGHT)) + 1;
+        int visible = Math.max(1, (l.listBottom() - l.listTop()) / ROW_HEIGHT);
+        int last = rows.isEmpty() ? 0 : Math.min(rows.size(), first - 1 + visible);
+        String counter = Component.translatable("gui.gearchecklist.counter",
+                visibleItems, totalItems, first, last, rows.size()).getString();
+        g.drawString(font, counter, l.left() + PAD, l.footerY() + 7, SUBTLE, false);
+        String source = session.sourceLabel();
+        int sourceX = l.left() + PAD + font.width(counter) + 12;
+        int sourceMax = l.right() - PAD - 24 - sourceX;
+        if (!source.isEmpty() && sourceMax > 30) {
+            g.drawString(font, font.plainSubstrByWidth(source, sourceMax), sourceX, l.footerY() + 7, DIM, false);
+        }
+
+        Pill help = new Pill(l.right() - PAD - 18, l.footerY() + 3, 18, PILL_H, "?", helpOpen, this::toggleHelp);
+        pills.add(help);
+        drawPill(g, help, contains(help, lastMouseX, lastMouseY));
+    }
+
+    private void drawOverlays(GuiGraphics g, Layout l) {
+        if (optionsOpen) {
+            drawOptionsPanel(g, l);
+        }
+        if (helpOpen) {
+            drawHelpPanel(g);
+        }
+        if (openRecipes != null) {
+            drawRecipePanel(g);
+        }
+    }
+
+    /** Panel de Opciones: interruptores de visualización y los botones de respaldo y reinicio. */
+    private void drawOptionsPanel(GuiGraphics g, Layout l) {
+        int x = l.right() - PAD - PANEL_W;
+        int y = l.top() + 26;
+        int h = 160;
+        panelHits.clear();
+        optionsBox = new Hit(x, y, PANEL_W, h, null);
+        g.fill(x, y, x + PANEL_W, y + h, CARD_EDGE);
+        g.fill(x + 1, y + 1, x + PANEL_W - 1, y + h - 1, PANEL_BG);
+        g.drawString(font, tr("gui.gearchecklist.options"), x + 10, y + 8, TEXT, false);
+
+        int row = y + 26;
+        row = toggleRow(g, x, row, tr("gui.gearchecklist.opt.hide_obtained"), hideObtained, this::toggleHideObtained);
+        row = toggleRow(g, x, row, tr("gui.gearchecklist.opt.hide_excluded"), hideExcluded, this::toggleHideExcluded);
+        row = toggleRow(g, x, row, tr("gui.gearchecklist.opt.hide_completed"), hideCompletedMods,
+                this::toggleHideCompletedMods);
+        row = toggleRow(g, x, row, tr("gui.gearchecklist.craftable"), craftableOnly, this::toggleCraftable);
+        row = toggleRow(g, x, row, tr("gui.gearchecklist.opt.near"), ChecklistOptions.nearToasts(),
+                this::toggleNearToasts);
+        g.fill(x + 10, row + 3, x + PANEL_W - 10, row + 4, SEG_BORDER);
+        row += 10;
+        row = buttonRow(g, x, row, tr("gui.gearchecklist.backup"), false, this::onBackupClicked, null);
+        String resetText = tr(resetArmed ? "gui.gearchecklist.reset_confirm" : "gui.gearchecklist.reset");
+        Hit reset = new Hit(x + 10, row, PANEL_W - 20, 16, this::onResetClicked);
+        resetHit = reset;
+        row = buttonRow(g, x, row, resetText, true, this::onResetClicked, reset);
+    }
+
+    private int toggleRow(GuiGraphics g, int x, int row, String label, boolean on, Runnable action) {
+        g.drawString(font, label, x + 10, row + 4, TEXT, false);
+        int switchX = x + PANEL_W - 10 - 22;
+        g.fill(switchX, row + 4, switchX + 22, row + 12, on ? SWITCH_ON : SWITCH_OFF);
+        int knobX = on ? switchX + 12 : switchX + 2;
+        g.fill(knobX, row + 5, knobX + 8, row + 11, KNOB);
+        panelHits.add(new Hit(x + 4, row, PANEL_W - 8, 16, action));
+        return row + 18;
+    }
+
+    private int buttonRow(GuiGraphics g, int x, int row, String label, boolean danger, Runnable action, Hit given) {
+        int bx = x + 10;
+        int bw = PANEL_W - 20;
+        g.fill(bx, row, bx + bw, row + 16, danger ? DANGER_BORDER : SEG_BORDER);
+        g.fill(bx + 1, row + 1, bx + bw - 1, row + 15, SEG_BG);
+        g.drawString(font, label, bx + (bw - font.width(label)) / 2, row + 4, danger ? BAD : SUBTLE, false);
+        panelHits.add(given != null ? given : new Hit(bx, row, bw, 16, action));
+        return row + 20;
+    }
+
+    /** Ventana de atajos. Se cierra con un clic o con Escape. */
+    private void drawHelpPanel(GuiGraphics g) {
+        int x = (width - HELP_W) / 2;
+        int y = (height - HELP_H) / 2;
+        g.fill(0, 0, width, height, OVERLAY);
+        g.fill(x, y, x + HELP_W, y + HELP_H, CARD_EDGE);
+        g.fill(x + 1, y + 1, x + HELP_W - 1, y + HELP_H - 1, PANEL_BG);
+        g.drawString(font, tr("gui.gearchecklist.help.title"), x + 10, y + 8, TEXT, false);
+        String[] lines = {"gui.gearchecklist.help.check", "gui.gearchecklist.help.auto",
+                "gui.gearchecklist.help.collapse", "gui.gearchecklist.help.complete",
+                "gui.gearchecklist.help.search", "gui.gearchecklist.help.sort", "gui.gearchecklist.help.recipe"};
+        for (int i = 0; i < lines.length; i++) {
+            g.drawString(font, tr(lines[i]), x + 10, y + 26 + i * 14, SUBTLE, false);
+        }
+        g.drawString(font, tr("gui.gearchecklist.help.close"), x + 10, y + HELP_H - 14, DIM, false);
+    }
+
+    /** Ventana con la receta propia, solo si JEI no está instalado. */
     private void drawRecipePanel(GuiGraphics g) {
         RecipeIndex.Recipe recipe = openRecipes.get(openIndex);
-        int x = (width - PANEL_W) / 2;
-        int y = (height - PANEL_H) / 2;
-        g.fill(x, y, x + PANEL_W, y + PANEL_H, 0xF0101010);
-        g.fill(x + 1, y + 1, x + PANEL_W - 1, y + PANEL_H - 1, 0xF0202020);
-        g.drawString(font, font.plainSubstrByWidth(openTitle, PANEL_W - 16), x + 8, y + 8, TEXT, false);
+        int panelW = 150;
+        int panelH = 110;
+        int x = (width - panelW) / 2;
+        int y = (height - panelH) / 2;
+        g.fill(x, y, x + panelW, y + panelH, 0xF0101010);
+        g.fill(x + 1, y + 1, x + panelW - 1, y + panelH - 1, 0xF0202020);
+        g.drawString(font, font.plainSubstrByWidth(openTitle, panelW - 16), x + 8, y + 8, TEXT, false);
 
         List<List<ItemStack>> slots = recipe.slots();
         int columns = Math.max(1, Math.min(3, recipe.width()));
         for (int i = 0; i < slots.size() && i < 9; i++) {
-            int col = i % columns;
-            int row = i / columns;
-            int sx = x + 8 + col * 18;
-            int sy = y + 26 + row * 18;
+            int sx = x + 8 + (i % columns) * 18;
+            int sy = y + 26 + (i / columns) * 18;
             g.fill(sx, sy, sx + 16, sy + 16, SLOT);
             List<ItemStack> options = slots.get(i);
             if (!options.isEmpty()) {
@@ -497,7 +635,6 @@ public final class ChecklistScreen extends Screen {
                 g.renderItem(options.get(frame), sx, sy);
             }
         }
-
         g.drawString(font, ">", x + 84, y + 42, SUBTLE, false);
         int ox = x + 100;
         int oy = y + 34;
@@ -508,75 +645,83 @@ public final class ChecklistScreen extends Screen {
         panelNext = null;
         if (openRecipes.size() > 1) {
             String counter = (openIndex + 1) + "/" + openRecipes.size();
-            panelPrev = new Pill(x + 8, y + PANEL_H - 22, 24, PILL_H, "<", false, () -> { });
-            panelNext = new Pill(x + PANEL_W - 32, y + PANEL_H - 22, 24, PILL_H, ">", false, () -> { });
+            panelPrev = new Pill(x + 8, y + panelH - 22, 24, PILL_H, "<", false, () -> { });
+            panelNext = new Pill(x + panelW - 32, y + panelH - 22, 24, PILL_H, ">", false, () -> { });
             drawPill(g, panelPrev, contains(panelPrev, lastMouseX, lastMouseY));
             drawPill(g, panelNext, contains(panelNext, lastMouseX, lastMouseY));
-            g.drawString(font, counter, x + (PANEL_W - font.width(counter)) / 2, y + PANEL_H - 18, DIM, false);
+            g.drawString(font, counter, x + (panelW - font.width(counter)) / 2, y + panelH - 18, DIM, false);
         }
     }
 
-    private void drawScrollbars(GuiGraphics g) {
-        int bottom = listBottom();
-        int viewH = bottom - LIST_TOP;
-        int contentH = rows.size() * ROW_HEIGHT;
-        int trackX = width - MARGIN - 5;
-        g.fill(trackX, LIST_TOP, trackX + 5, bottom, 0xFF202020);
-        if (contentH > viewH) {
-            int thumb = Math.max(16, viewH * viewH / contentH);
-            int thumbY = LIST_TOP + (int) ((viewH - thumb) * (scrollY / maxScrollY()));
-            g.fill(trackX, thumbY, trackX + 5, thumbY + thumb, 0xFF9E9E9E);
-        }
-
-        int trackY = horizontalTrackY();
-        int viewW = viewWidth();
-        g.fill(MARGIN, trackY, MARGIN + viewW, trackY + 5, 0xFF202020);
-        if (contentWidth > viewW) {
-            int thumb = Math.max(16, viewW * viewW / contentWidth);
-            int thumbX = MARGIN + (int) ((viewW - thumb) * (scrollX / maxScrollX()));
-            g.fill(thumbX, trackY, thumbX + thumb, trackY + 5, 0xFF9E9E9E);
-        }
+    private int addPill(GuiGraphics g, int x, int y, String text, boolean selected, Runnable action) {
+        Pill pill = new Pill(x, y, font.width(text) + 14, PILL_H, text, selected, action);
+        pills.add(pill);
+        drawPill(g, pill, contains(pill, lastMouseX, lastMouseY));
+        return x + pill.w() + 4;
     }
 
-    /** Contador a la izquierda; respaldo y reinicio a la derecha. */
-    private void drawFooter(GuiGraphics g) {
-        int bottom = listBottom();
-        int first = rows.isEmpty() ? 0 : Math.max(0, (int) (scrollY / ROW_HEIGHT)) + 1;
-        int last = rows.isEmpty() ? 0
-                : Math.min(rows.size(), first - 1 + Math.max(1, (bottom - LIST_TOP) / ROW_HEIGHT));
-        String counter = Component.translatable("gui.gearchecklist.counter",
-                visibleItems, totalItems, first, last, rows.size()).getString();
-        g.drawString(font, counter, MARGIN, height - 28, SUBTLE, false);
-        g.drawString(font, tr("gui.gearchecklist.hint"), MARGIN, height - 16, DIM, false);
+    /** Segmento de un selector: sin separación, para que parezca un solo control. */
+    private int addSeg(GuiGraphics g, int x, int y, String text, boolean selected, Runnable action) {
+        Pill pill = new Pill(x, y, font.width(text) + 14, PILL_H, text, selected, action);
+        pills.add(pill);
+        drawPill(g, pill, contains(pill, lastMouseX, lastMouseY));
+        return x + pill.w();
+    }
 
-        resetButton = null;
-        String resetText = tr(resetArmed ? "gui.gearchecklist.reset_confirm" : "gui.gearchecklist.reset");
-        int resetW = font.width(resetText) + 16;
-        int resetX = width - MARGIN - resetW;
-        Pill reset = new Pill(resetX, height - 32, resetW, PILL_H, resetText, resetArmed, this::onResetClicked);
-        pills.add(reset);
-        resetButton = reset;
-        drawPill(g, reset, contains(reset, lastMouseX, lastMouseY));
+    private int segWidth(String... labels) {
+        int total = 0;
+        for (String label : labels) {
+            total += font.width(label) + 14;
+        }
+        return total;
+    }
 
-        String backupText = tr("gui.gearchecklist.backup");
-        int backupW = font.width(backupText) + 16;
-        Pill backup = new Pill(resetX - backupW - 4, height - 32, backupW, PILL_H, backupText, false,
-                this::onBackupClicked);
-        pills.add(backup);
-        drawPill(g, backup, contains(backup, lastMouseX, lastMouseY));
+    private void drawPill(GuiGraphics g, Pill pill, boolean hovered) {
+        int border = pill.selected() ? SEG_SELECTED_BORDER : SEG_BORDER;
+        int fill = pill.selected() ? SEG_SELECTED : hovered ? SEG_HOVER : SEG_BG;
+        g.fill(pill.x(), pill.y(), pill.x() + pill.w(), pill.y() + pill.h(), border);
+        g.fill(pill.x() + 1, pill.y() + 1, pill.x() + pill.w() - 1, pill.y() + pill.h() - 1, fill);
+        int textX = pill.x() + (pill.w() - font.width(pill.label())) / 2;
+        int textY = pill.y() + (pill.h() - 9) / 2 + 1;
+        g.drawString(font, pill.label(), textX, textY, pill.selected() ? TEXT : SUBTLE, false);
+    }
+
+    private static boolean contains(Pill pill, double x, double y) {
+        return x >= pill.x() && x < pill.x() + pill.w() && y >= pill.y() && y < pill.y() + pill.h();
+    }
+
+    private static boolean containsHit(Hit hit, double x, double y) {
+        return x >= hit.x() && x < hit.x() + hit.w() && y >= hit.y() && y < hit.y() + hit.h();
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (openRecipes != null && keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            openRecipes = null;
-            return true;
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (helpOpen) {
+                helpOpen = false;
+                return true;
+            }
+            if (openRecipes != null) {
+                closeRecipe();
+                return true;
+            }
+            if (optionsOpen) {
+                optionsOpen = false;
+                return true;
+            }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (resetHit == null || !containsHit(resetHit, mouseX, mouseY)) {
+            resetArmed = false;
+        }
+        if (helpOpen) {
+            helpOpen = false;
+            return true;
+        }
         if (openRecipes != null) {
             if (panelPrev != null && contains(panelPrev, mouseX, mouseY)) {
                 openIndex = (openIndex - 1 + openRecipes.size()) % openRecipes.size();
@@ -589,11 +734,21 @@ public final class ChecklistScreen extends Screen {
             closeRecipe();
             return true;
         }
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+        if (optionsOpen) {
+            if (optionsBox != null && containsHit(optionsBox, mouseX, mouseY)) {
+                for (Hit hit : panelHits) {
+                    if (hit.action() != null && containsHit(hit, mouseX, mouseY)) {
+                        hit.action().run();
+                        return true;
+                    }
+                }
+                return true;
+            }
+            optionsOpen = false;
             return true;
         }
-        if (resetButton == null || !contains(resetButton, mouseX, mouseY)) {
-            resetArmed = false;
+        if (super.mouseClicked(mouseX, mouseY, button)) {
+            return true;
         }
         if (button == 0 && startScrollbarDrag(mouseX, mouseY)) {
             return true;
@@ -611,11 +766,11 @@ public final class ChecklistScreen extends Screen {
                 return true;
             }
         }
-        int bottom = listBottom();
-        if (mouseY < LIST_TOP || mouseY >= bottom || mouseX < MARGIN || mouseX > width - MARGIN - SCROLLBAR) {
+        if (mouseY < layout.listTop() || mouseY >= layout.listBottom()
+                || mouseX < layout.left() + PAD || mouseX > layout.right() - 12) {
             return false;
         }
-        int index = (int) ((mouseY - LIST_TOP + scrollY) / ROW_HEIGHT);
+        int index = (int) ((mouseY - layout.listTop() + scrollY) / ROW_HEIGHT);
         if (index < 0 || index >= rows.size()) {
             return false;
         }
@@ -624,16 +779,17 @@ public final class ChecklistScreen extends Screen {
     }
 
     private boolean startScrollbarDrag(double mouseX, double mouseY) {
-        int bottom = listBottom();
-        int trackX = width - MARGIN - 5;
-        if (mouseX >= trackX - 3 && mouseX <= trackX + 8 && mouseY >= LIST_TOP && mouseY <= bottom) {
+        int trackX = layout.right() - 6;
+        if (mouseX >= trackX - 3 && mouseX <= trackX + 7
+                && mouseY >= layout.listTop() && mouseY <= layout.listBottom()) {
             drag = Drag.VERTICAL;
             setScrollFromVertical(mouseY);
             return true;
         }
-        int trackY = horizontalTrackY();
-        if (mouseY >= trackY - 3 && mouseY <= trackY + 8
-                && mouseX >= MARGIN && mouseX <= MARGIN + viewWidth()) {
+        int trackY = layout.footerY() - 7;
+        int viewLeft = layout.left() + PAD;
+        if (mouseY >= trackY - 3 && mouseY <= trackY + 7
+                && mouseX >= viewLeft && mouseX <= viewLeft + viewWidth()) {
             drag = Drag.HORIZONTAL;
             setScrollFromHorizontal(mouseX);
             return true;
@@ -671,13 +827,35 @@ public final class ChecklistScreen extends Screen {
     }
 
     private void setScrollFromVertical(double mouseY) {
-        double ratio = (mouseY - LIST_TOP) / (double) (listBottom() - LIST_TOP);
+        int viewH = layout.listBottom() - layout.listTop();
+        double ratio = (mouseY - layout.listTop()) / (double) viewH;
         scrollY = clamp(ratio * maxScrollY(), 0, maxScrollY());
     }
 
     private void setScrollFromHorizontal(double mouseX) {
-        double ratio = (mouseX - MARGIN) / (double) viewWidth();
+        double ratio = (mouseX - (layout.left() + PAD)) / (double) viewWidth();
         scrollX = clamp(ratio * maxScrollX(), 0, maxScrollX());
+    }
+
+    private int viewWidth() {
+        return Math.max(1, layout.right() - 12 - (layout.left() + PAD));
+    }
+
+    private double maxScrollX() {
+        return Math.max(0, contentWidth - viewWidth());
+    }
+
+    private double maxScrollY() {
+        return Math.max(0, rows.size() * ROW_HEIGHT - (layout.listBottom() - layout.listTop()));
+    }
+
+    private void clampScroll() {
+        scrollY = clamp(scrollY, 0, maxScrollY());
+        scrollX = clamp(scrollX, 0, maxScrollX());
+    }
+
+    private static double clamp(double value, double low, double high) {
+        return Math.max(low, Math.min(high, value));
     }
 
     private void handleRowClick(ChecklistRow row, int button, boolean shift) {
@@ -703,8 +881,8 @@ public final class ChecklistScreen extends Screen {
         }
     }
 
-    private void toggleViewMode() {
-        viewMode = viewMode == ViewMode.TREE ? ViewMode.MODS : ViewMode.TREE;
+    private void setViewMode(ViewMode mode) {
+        viewMode = mode;
         scrollY = 0;
         rebuild();
     }
@@ -713,7 +891,26 @@ public final class ChecklistScreen extends Screen {
     private void openModTree(String modId) {
         viewMode = ViewMode.TREE;
         scrollY = 0;
+        collapsed.remove(ChecklistFilter.modKey(modId));
         search.setValue("@" + modId);
+        rebuild();
+    }
+
+    private void toggleOptions() {
+        optionsOpen = !optionsOpen;
+    }
+
+    private void toggleHelp() {
+        helpOpen = !helpOpen;
+    }
+
+    private void toggleHideObtained() {
+        hideObtained = !hideObtained;
+        rebuild();
+    }
+
+    private void toggleHideExcluded() {
+        hideExcluded = !hideExcluded;
         rebuild();
     }
 
@@ -727,6 +924,10 @@ public final class ChecklistScreen extends Screen {
         craftableOnly = !craftableOnly;
         scrollY = 0;
         rebuild();
+    }
+
+    private void toggleNearToasts() {
+        ChecklistOptions.setNearToasts(!ChecklistOptions.nearToasts());
     }
 
     /** Con JEI instalado, abre sus recetas; si no, muestra la ventana propia. */
@@ -810,35 +1011,6 @@ public final class ChecklistScreen extends Screen {
         flashUntil = System.currentTimeMillis() + 4000L;
     }
 
-    private int listBottom() {
-        return Math.max(LIST_TOP + ROW_HEIGHT, height - FOOTER_H);
-    }
-
-    private int horizontalTrackY() {
-        return height - 38;
-    }
-
-    private int viewWidth() {
-        return Math.max(1, width - 2 * MARGIN - SCROLLBAR);
-    }
-
-    private double maxScrollX() {
-        return Math.max(0, contentWidth - viewWidth());
-    }
-
-    private double maxScrollY() {
-        return Math.max(0, rows.size() * ROW_HEIGHT - (listBottom() - LIST_TOP));
-    }
-
-    private void clampScroll() {
-        scrollY = clamp(scrollY, 0, maxScrollY());
-        scrollX = clamp(scrollX, 0, maxScrollX());
-    }
-
-    private static double clamp(double value, double low, double high) {
-        return Math.max(low, Math.min(high, value));
-    }
-
     private ItemStack icon(String id) {
         return icons.computeIfAbsent(id, key -> {
             ResourceLocation location = ResourceLocation.tryParse(key);
@@ -858,10 +1030,6 @@ public final class ChecklistScreen extends Screen {
 
     private String pieceLabel(GearPiece value) {
         return tr("gui.gearchecklist.piece." + value.name().toLowerCase(Locale.ROOT));
-    }
-
-    private static String yesNoText(boolean value) {
-        return tr(value ? "gui.gearchecklist.yes" : "gui.gearchecklist.no");
     }
 
     private static String key(GearCategory value) {

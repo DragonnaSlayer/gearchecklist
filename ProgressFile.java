@@ -23,8 +23,8 @@ import java.util.TreeMap;
 
 /**
  * Lectura y escritura del progreso en JSON.
+ * Cada archivo guarda a qué mundo o servidor pertenece ("identity"). Los archivos anteriores no lo tienen.
  * Escritura atómica: primero a un archivo temporal y luego se reemplaza.
- * Cada entrada puede tener "obtained_at" (milisegundos); los archivos anteriores no lo tienen y siguen funcionando.
  */
 public final class ProgressFile {
 
@@ -34,31 +34,40 @@ public final class ProgressFile {
     private ProgressFile() {
     }
 
+    /** Contenido de un archivo: sus entradas y el mundo al que pertenece (nulo en archivos anteriores). */
+    public record Loaded(Map<String, ProgressEntry> entries, String identity) {
+    }
+
     /** Devuelve vacío si el archivo no existe. Lanza excepción si está dañado. */
-    public static Map<String, ProgressEntry> read(Path file) throws IOException {
+    public static Loaded read(Path file) throws IOException {
         Map<String, ProgressEntry> result = new HashMap<>();
         if (!Files.exists(file)) {
-            return result;
+            return new Loaded(result, null);
         }
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+            JsonElement identityElement = root.get("identity");
+            String identity = identityElement == null || identityElement.isJsonNull()
+                    ? null : identityElement.getAsString();
             JsonElement entries = root.get("entries");
-            if (entries == null || !entries.isJsonObject()) {
-                return result;
-            }
-            for (Map.Entry<String, JsonElement> item : entries.getAsJsonObject().entrySet()) {
-                ProgressEntry parsed = parseEntry(item.getValue());
-                if (parsed != null) {
-                    result.put(item.getKey(), parsed);
+            if (entries != null && entries.isJsonObject()) {
+                for (Map.Entry<String, JsonElement> item : entries.getAsJsonObject().entrySet()) {
+                    ProgressEntry parsed = parseEntry(item.getValue());
+                    if (parsed != null) {
+                        result.put(item.getKey(), parsed);
+                    }
                 }
             }
+            return new Loaded(result, identity);
         }
-        return result;
     }
 
-    public static void write(Path file, Map<String, ProgressEntry> entries) throws IOException {
+    public static void write(Path file, Map<String, ProgressEntry> entries, String identity) throws IOException {
         JsonObject root = new JsonObject();
         root.addProperty("schema", SCHEMA);
+        if (identity != null) {
+            root.addProperty("identity", identity);
+        }
         JsonObject items = new JsonObject();
         for (Map.Entry<String, ProgressEntry> e : new TreeMap<>(entries).entrySet()) {
             ProgressEntry value = e.getValue();
