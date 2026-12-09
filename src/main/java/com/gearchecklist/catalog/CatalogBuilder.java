@@ -1,20 +1,27 @@
 package com.gearchecklist.catalog;
 
 import com.gearchecklist.GearChecklist;
+import com.gearchecklist.config.ChecklistConfig;
 import com.gearchecklist.domain.GearCategory;
 import com.gearchecklist.domain.GearPiece;
+import com.gearchecklist.util.ItemIds;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * Recorre todo el registro de ítems y arma el catálogo de equipo.
- * Un ítem que falle al leerse se omite y se registra; nunca tumba el catálogo completo.
+ * Recorre el registro de ítems y arma el catálogo de equipo.
+ * Un ítem que falle al leerse se omite y se registra. Si la opción de pestañas creativas
+ * está activa pero no se pueden leer las pestañas, se usan todos los ítems.
  */
 public final class CatalogBuilder {
 
@@ -22,12 +29,13 @@ public final class CatalogBuilder {
     }
 
     public static Catalog build() {
+        Set<String> creative = ChecklistConfig.ONLY_CREATIVE_TABS.get() ? creativeIds() : Set.of();
         List<CatalogEntry> entries = new ArrayList<>();
         int skipped = 0;
         for (Item item : ForgeRegistries.ITEMS.getValues()) {
             try {
                 CatalogEntry entry = toEntry(item);
-                if (entry != null) {
+                if (entry != null && (creative.isEmpty() || creative.contains(entry.id()))) {
                     entries.add(entry);
                 }
             } catch (RuntimeException e) {
@@ -39,6 +47,24 @@ public final class CatalogBuilder {
             GearChecklist.LOGGER.warn("Checklist: {} ítems se omitieron porque no pudieron leerse", skipped);
         }
         return Catalog.of(entries);
+    }
+
+    private static Set<String> creativeIds() {
+        Set<String> ids = new HashSet<>();
+        try {
+            for (CreativeModeTab tab : CreativeModeTabs.allTabs()) {
+                for (ItemStack stack : tab.getDisplayItems()) {
+                    ItemIds.of(stack.getItem()).ifPresent(ids::add);
+                }
+            }
+        } catch (RuntimeException e) {
+            GearChecklist.LOGGER.warn("Checklist: no se pudieron leer las pestañas creativas; se usan todos los ítems", e);
+            return Set.of();
+        }
+        if (ids.isEmpty()) {
+            GearChecklist.LOGGER.warn("Checklist: las pestañas creativas están vacías; se usan todos los ítems");
+        }
+        return ids;
     }
 
     private static CatalogEntry toEntry(Item item) {

@@ -17,11 +17,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Convierte catálogo y progreso en filas visibles.
  * Las cabeceras muestran el avance total del mod o del set, sin importar los filtros.
- * Los filtros solo quitan ítems; el orden solo reordena. Pura: se prueba sin abrir el juego.
+ * Los filtros solo quitan; el orden solo reordena. Pura: se prueba sin abrir el juego.
  */
 public final class ChecklistFilter {
 
@@ -29,36 +30,58 @@ public final class ChecklistFilter {
     }
 
     /**
-     * @param query         texto del buscador, con prefijos @ # $ (ver SearchQuery)
-     * @param hideObtained  ocultar ítems con ✓
-     * @param hideExcluded  ocultar ítems con ✗
-     * @param collapsedKeys cabeceras plegadas (claves de modKey y setKey); se ignoran mientras hay búsqueda
-     * @param category      categoría activa; nulo significa todas
-     * @param piece         pieza activa; nulo significa todas las piezas de la categoría
-     * @param status        qué estados mostrar
-     * @param sort          orden de mods, sets e ítems; nulo significa orden del juego
-     * @param labels        nombres localizados, para la búsqueda con $ y para ordenar alfabéticamente
+     * @param query             texto del buscador, con prefijos @ # $ (ver SearchQuery)
+     * @param hideObtained      ocultar ítems con ✓
+     * @param hideExcluded      ocultar ítems con ✗
+     * @param collapsedKeys     cabeceras plegadas; se ignoran mientras hay búsqueda
+     * @param category          categoría activa; nulo significa todas
+     * @param piece             pieza activa; nulo significa todas
+     * @param status            qué estados mostrar
+     * @param sort              orden; nulo significa orden del juego
+     * @param hideCompletedMods ocultar mods con todo conseguido
+     * @param craftable         ids que se pueden fabricar ahora; nulo significa sin filtro.
+     *                          Con filtro, solo se muestran ítems pendientes que están en este conjunto.
+     * @param labels            nombres localizados
      */
     public record Options(String query, boolean hideObtained, boolean hideExcluded,
                           Set<String> collapsedKeys, GearCategory category, GearPiece piece,
-                          StatusView status, SortMode sort, Labels labels) {
+                          StatusView status, SortMode sort, boolean hideCompletedMods,
+                          Set<String> craftable, Labels labels) {
 
         public Options {
             query = query == null ? "" : query;
             collapsedKeys = collapsedKeys == null ? Set.of() : Set.copyOf(collapsedKeys);
             status = status == null ? StatusView.ALL : status;
             sort = sort == null ? SortMode.GAME_ORDER : sort;
+            craftable = craftable == null ? null : Set.copyOf(craftable);
             Objects.requireNonNull(labels, "labels");
+        }
+
+        /** Sin filtro de fabricables. */
+        public Options(String query, boolean hideObtained, boolean hideExcluded,
+                       Set<String> collapsedKeys, GearCategory category, GearPiece piece,
+                       StatusView status, SortMode sort, boolean hideCompletedMods, Labels labels) {
+            this(query, hideObtained, hideExcluded, collapsedKeys, category, piece, status, sort,
+                    hideCompletedMods, null, labels);
+        }
+
+        /** Sin ocultar mods completos ni filtro de fabricables. */
+        public Options(String query, boolean hideObtained, boolean hideExcluded,
+                       Set<String> collapsedKeys, GearCategory category, GearPiece piece,
+                       StatusView status, SortMode sort, Labels labels) {
+            this(query, hideObtained, hideExcluded, collapsedKeys, category, piece, status, sort,
+                    false, null, labels);
         }
     }
 
-    /** Un set ya armado: su clave para ordenar, su avance y sus filas. */
     private record SetBlock(String sortKey, ProgressSummary summary, List<ChecklistRow> rows) {
     }
 
-    /** Un mod ya armado: sus sets y su avance total. */
     private record ModBlock(String modId, String modName, String sortKey, ProgressSummary summary,
                             boolean collapsed, List<SetBlock> sets) {
+    }
+
+    private record ModRow(ChecklistRow.ModHeader header, String sortKey, ProgressSummary summary) {
     }
 
     public static String modKey(String modId) {
@@ -119,18 +142,21 @@ public final class ChecklistFilter {
             if (sets.isEmpty()) {
                 continue;
             }
-            Comparator<SetBlock> setOrder = setOrder(options.sort());
+            ProgressSummary modSummary = ProgressSummary.of(modStatuses);
+            if (options.hideCompletedMods() && isComplete(modSummary)) {
+                continue;
+            }
+            Comparator<SetBlock> setOrder = order(options.sort(), SetBlock::summary, SetBlock::sortKey);
             if (setOrder != null) {
                 sets.sort(setOrder);
             }
-            ProgressSummary modSummary = ProgressSummary.of(modStatuses);
             boolean modCollapsed = !searching && options.collapsedKeys().contains(modKey(modId));
             String name = modName == null ? modId : modName;
             mods.add(new ModBlock(modId, name, TextNormalizer.normalize(name) + " " + modId,
                     modSummary, modCollapsed, sets));
         }
 
-        Comparator<ModBlock> modOrder = modOrder(options.sort());
+        Comparator<ModBlock> modOrder = order(options.sort(), ModBlock::summary, ModBlock::sortKey);
         if (modOrder != null) {
             mods.sort(modOrder);
         }
@@ -148,33 +174,62 @@ public final class ChecklistFilter {
         return rows;
     }
 
-    /** Orden de los sets dentro de un mod. Nulo significa conservar el orden del juego. */
-    private static Comparator<SetBlock> setOrder(SortMode sort) {
-        return switch (sort) {
-            case GAME_ORDER -> null;
-            case ALPHABETICAL -> Comparator.comparing(SetBlock::sortKey);
-            case ALPHABETICAL_DESC -> Comparator.comparing(SetBlock::sortKey).reversed();
-            case PERCENT_LOW -> Comparator.comparingDouble((SetBlock s) -> s.summary().percent())
-                    .thenComparing(SetBlock::sortKey);
-            case PERCENT_HIGH -> Comparator.comparingDouble((SetBlock s) -> -s.summary().percent())
-                    .thenComparing(SetBlock::sortKey);
-            case MOST_PENDING -> Comparator.comparingInt((SetBlock s) -> -pending(s.summary()))
-                    .thenComparing(SetBlock::sortKey);
-        };
+    /**
+     * Vista de mods: una fila por mod con su avance, en el orden elegido.
+     * Filtrada por el texto del buscador (sin prefijos) y por ocultar mods completos.
+     */
+    public static List<ChecklistRow.ModHeader> overview(Catalog catalog, ProgressStore store, Options options) {
+        List<ModRow> mods = new ArrayList<>();
+        String text = options.query().replace("@", "").trim();
+        for (Map.Entry<String, Map<GearSet, List<CatalogEntry>>> mod : catalog.byMod().entrySet()) {
+            String modId = mod.getKey();
+            String name = modId;
+            List<ItemStatus> statuses = new ArrayList<>();
+            for (List<CatalogEntry> set : mod.getValue().values()) {
+                for (CatalogEntry entry : set) {
+                    statuses.add(store.get(entry.id()).status());
+                    name = entry.modName();
+                }
+            }
+            ProgressSummary summary = ProgressSummary.of(statuses);
+            if (options.hideCompletedMods() && isComplete(summary)) {
+                continue;
+            }
+            if (!TextNormalizer.matches(text, name, modId)) {
+                continue;
+            }
+            mods.add(new ModRow(new ChecklistRow.ModHeader(modId, name, summary.obtained(), summary.total(), false),
+                    TextNormalizer.normalize(name) + " " + modId, summary));
+        }
+        Comparator<ModRow> modOrder = order(options.sort(), ModRow::summary, ModRow::sortKey);
+        if (modOrder != null) {
+            mods.sort(modOrder);
+        }
+        List<ChecklistRow.ModHeader> result = new ArrayList<>();
+        for (ModRow row : mods) {
+            result.add(row.header());
+        }
+        return result;
     }
 
-    /** Orden de los mods. Nulo significa conservar el orden del juego. */
-    private static Comparator<ModBlock> modOrder(SortMode sort) {
+    /** Un mod está completo si tiene ítems contables y todos están conseguidos. */
+    public static boolean isComplete(ProgressSummary summary) {
+        return summary.total() > 0 && summary.obtained() == summary.total();
+    }
+
+    /** Orden de mods o sets. Nulo significa conservar el orden del juego. */
+    private static <T> Comparator<T> order(SortMode sort, Function<T, ProgressSummary> summary,
+                                           Function<T, String> key) {
         return switch (sort) {
             case GAME_ORDER -> null;
-            case ALPHABETICAL -> Comparator.comparing(ModBlock::sortKey);
-            case ALPHABETICAL_DESC -> Comparator.comparing(ModBlock::sortKey).reversed();
-            case PERCENT_LOW -> Comparator.comparingDouble((ModBlock m) -> m.summary().percent())
-                    .thenComparing(ModBlock::sortKey);
-            case PERCENT_HIGH -> Comparator.comparingDouble((ModBlock m) -> -m.summary().percent())
-                    .thenComparing(ModBlock::sortKey);
-            case MOST_PENDING -> Comparator.comparingInt((ModBlock m) -> -pending(m.summary()))
-                    .thenComparing(ModBlock::sortKey);
+            case ALPHABETICAL -> Comparator.comparing(key);
+            case ALPHABETICAL_DESC -> Comparator.comparing(key).reversed();
+            case PERCENT_LOW -> Comparator.<T>comparingDouble(t -> summary.apply(t).percent()).thenComparing(key);
+            case PERCENT_HIGH -> Comparator.<T>comparingDouble(t -> -summary.apply(t).percent()).thenComparing(key);
+            case MOST_PENDING -> Comparator.<T>comparingInt(t -> -pending(summary.apply(t))).thenComparing(key);
+            case NEAREST -> Comparator.<T>comparingInt(t -> pending(summary.apply(t)) == 0 ? 1 : 0)
+                    .thenComparingInt(t -> pending(summary.apply(t)))
+                    .thenComparing(key);
         };
     }
 
@@ -212,6 +267,10 @@ public final class ChecklistFilter {
             return false;
         }
         if (!options.status().accepts(progress.status())) {
+            return false;
+        }
+        if (options.craftable() != null
+                && (progress.status() != ItemStatus.PENDING || !options.craftable().contains(entry.id()))) {
             return false;
         }
         if (options.hideObtained() && progress.status() == ItemStatus.OBTAINED) {

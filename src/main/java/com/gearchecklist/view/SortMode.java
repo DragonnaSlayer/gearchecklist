@@ -3,7 +3,7 @@ package com.gearchecklist.view;
 /**
  * Orden de la lista.
  * GAME_ORDER es el orden del catálogo: mod, categoría, material, pieza y nombre.
- * Los modos de porcentaje y pendientes ordenan mods y sets; los ítems quedan en orden del juego.
+ * Los modos de porcentaje, pendientes y más cerca ordenan mods y sets; los ítems quedan en orden del juego.
  * Los modos alfabéticos también ordenan los ítems por nombre.
  */
 public enum SortMode {
@@ -12,7 +12,8 @@ public enum SortMode {
     ALPHABETICAL_DESC,
     PERCENT_LOW,
     PERCENT_HIGH,
-    MOST_PENDING;
+    MOST_PENDING,
+    NEAREST;
 
     public SortMode next() {
         return values()[(ordinal() + 1) % values().length];

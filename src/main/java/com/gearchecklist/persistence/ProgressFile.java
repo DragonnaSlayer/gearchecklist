@@ -23,7 +23,8 @@ import java.util.TreeMap;
 
 /**
  * Lectura y escritura del progreso en JSON.
- * Escritura atómica: primero a un archivo temporal y luego se reemplaza, así un corte de luz no deja el archivo a medias.
+ * Escritura atómica: primero a un archivo temporal y luego se reemplaza.
+ * Cada entrada puede tener "obtained_at" (milisegundos); los archivos anteriores no lo tienen y siguen funcionando.
  */
 public final class ProgressFile {
 
@@ -60,9 +61,13 @@ public final class ProgressFile {
         root.addProperty("schema", SCHEMA);
         JsonObject items = new JsonObject();
         for (Map.Entry<String, ProgressEntry> e : new TreeMap<>(entries).entrySet()) {
+            ProgressEntry value = e.getValue();
             JsonObject entry = new JsonObject();
-            entry.addProperty("status", e.getValue().status().name());
-            entry.addProperty("origin", e.getValue().origin().name());
+            entry.addProperty("status", value.status().name());
+            entry.addProperty("origin", value.origin().name());
+            if (value.obtainedAt() != null) {
+                entry.addProperty("obtained_at", value.obtainedAt());
+            }
             items.add(e.getKey(), entry);
         }
         root.add("entries", items);
@@ -88,7 +93,9 @@ public final class ProgressFile {
         try {
             ItemStatus status = ItemStatus.valueOf(object.get("status").getAsString());
             StatusOrigin origin = StatusOrigin.valueOf(object.get("origin").getAsString());
-            return new ProgressEntry(status, origin);
+            JsonElement at = object.get("obtained_at");
+            Long time = at == null || at.isJsonNull() ? null : Long.valueOf(at.getAsLong());
+            return new ProgressEntry(status, origin, time);
         } catch (RuntimeException invalid) {
             return null;
         }

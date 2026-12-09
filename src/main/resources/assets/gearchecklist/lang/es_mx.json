@@ -55,5 +55,21 @@
   "gui.gearchecklist.sort.alphabetical_desc": "Z–A",
   "gui.gearchecklist.sort.percent_low": "Menos completado primero",
   "gui.gearchecklist.sort.percent_high": "Más completado primero",
-  "gui.gearchecklist.sort.most_pending": "Más pendientes primero"
+  "gui.gearchecklist.sort.most_pending": "Más pendientes primero",
+  "gui.gearchecklist.view.mods": "Ver: mods",
+  "gui.gearchecklist.view.tree": "Ver: árbol",
+  "gui.gearchecklist.hide_completed_mods": "Ocultar mods completos:",
+  "gui.gearchecklist.backup": "Respaldar",
+  "gui.gearchecklist.reset": "Reiniciar progreso",
+  "gui.gearchecklist.reset_confirm": "Confirmar reinicio",
+  "gui.gearchecklist.flash.backup": "Respaldo guardado:",
+  "gui.gearchecklist.flash.reset": "Progreso reiniciado",
+  "gui.gearchecklist.flash.error": "No se pudo guardar el respaldo",
+  "gui.gearchecklist.flash.none": "Nada que respaldar",
+  "gui.gearchecklist.button.inventory": "Checklist",
+  "gui.gearchecklist.sort.nearest": "Más cerca de completar",
+  "gui.gearchecklist.craftable": "Fabricable ahora",
+  "gui.gearchecklist.recipe.button": "Receta",
+  "gui.gearchecklist.recipe.title": "Receta",
+  "gui.gearchecklist.achievement.near": "Falta 1 para completar"
 }
