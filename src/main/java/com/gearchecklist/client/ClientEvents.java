@@ -52,7 +52,7 @@ public final class ClientEvents {
         List<CompletionTracker.Completion> done = session.checkCompletions(started);
         AchievementToasts.show(done);
         List<NearCompletionTracker.Near> near = session.checkNear(started);
-        if (ChecklistConfig.NEAR_COMPLETION_TOASTS.get()) {
+        if (ChecklistOptions.nearToasts()) {
             AchievementToasts.showNear(near);
         }
     }

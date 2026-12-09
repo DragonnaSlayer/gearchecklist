@@ -71,5 +71,21 @@
   "gui.gearchecklist.craftable": "Fabricable ahora",
   "gui.gearchecklist.recipe.button": "Receta",
   "gui.gearchecklist.recipe.title": "Receta",
-  "gui.gearchecklist.achievement.near": "Falta 1 para completar"
+  "gui.gearchecklist.achievement.near": "Falta 1 para completar",
+  "gui.gearchecklist.options": "Opciones",
+  "gui.gearchecklist.opt.hide_obtained": "Ocultar ✓",
+  "gui.gearchecklist.opt.hide_excluded": "Ocultar ✗",
+  "gui.gearchecklist.opt.hide_completed": "Ocultar mods completos",
+  "gui.gearchecklist.opt.near": "Aviso de falta 1",
+  "gui.gearchecklist.help.title": "Atajos",
+  "gui.gearchecklist.help.close": "Clic para cerrar",
+  "gui.gearchecklist.help.check": "Clic izq: ✓ · Clic der: ✗",
+  "gui.gearchecklist.help.auto": "Shift + clic izq: volver a automático",
+  "gui.gearchecklist.help.collapse": "Clic en cabecera: plegar o desplegar",
+  "gui.gearchecklist.help.complete": "Completar: marca lo visible de la sección",
+  "gui.gearchecklist.help.search": "Buscar: texto, @mod, #set, $categoría",
+  "gui.gearchecklist.help.sort": "Orden: clic izq siguiente, der anterior",
+  "gui.gearchecklist.help.recipe": "Receta: abre JEI o la receta propia",
+  "gui.gearchecklist.view.tree_short": "Árbol",
+  "gui.gearchecklist.view.mods_short": "Mods"
 }
