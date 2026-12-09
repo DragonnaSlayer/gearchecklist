@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Progreso activo. Se carga al entrar a un mundo o servidor y se guarda al salir
@@ -90,8 +91,11 @@ public final class ChecklistSession {
             if (isActive()) {
                 stop();
             }
-            start(mc);
-            started = true;
+            Optional<Path> target = resolveFile(mc);
+            if (target.isPresent()) {
+                start(mc, target.get());
+                started = true;
+            }
         }
         if (store.isDirty() && System.currentTimeMillis() - lastSave >= SAVE_INTERVAL_MS) {
             flush();
@@ -181,9 +185,9 @@ public final class ChecklistSession {
         }
     }
 
-    private void start(Minecraft mc) {
+    private void start(Minecraft mc, Path target) {
         level = mc.level;
-        file = resolveFile(mc);
+        file = target;
         GearChecklist.LOGGER.info("Checklist: progreso de esta sesión en {}", file);
         try {
             store.load(ProgressFile.read(file));
@@ -213,23 +217,26 @@ public final class ChecklistSession {
     }
 
     /** config/gearchecklist/progress/&lt;mundo o servidor&gt;/&lt;uuid del jugador&gt;.json */
-    private static Path resolveFile(Minecraft mc) {
+    private static Optional<Path> resolveFile(Minecraft mc) {
+        if (mc.player == null) {
+            return Optional.empty();
+        }
         String scope;
         MinecraftServer server = mc.getSingleplayerServer();
         ServerData remote = mc.getCurrentServer();
         if (server != null) {
             Path worldPath = server.getWorldPath(LevelResource.ROOT);
             scope = "mundo-" + clean(String.valueOf(worldPath.getFileName()));
-        } else if (remote != null) {
+        } else if (remote != null && remote.ip != null) {
             scope = "servidor-" + clean(remote.ip);
         } else {
-            scope = "otro";
+            return Optional.empty();
         }
-        return FMLPaths.CONFIGDIR.get()
+        return Optional.of(FMLPaths.CONFIGDIR.get()
                 .resolve("gearchecklist")
                 .resolve("progress")
                 .resolve(scope)
-                .resolve(mc.player.getUUID() + ".json");
+                .resolve(mc.player.getUUID() + ".json"));
     }
 
     private static String clean(String raw) {

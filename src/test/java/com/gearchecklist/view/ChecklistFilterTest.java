@@ -154,11 +154,23 @@ class ChecklistFilterTest {
     }
 
     @Test
-    void searchIgnoresCollapsedState() {
+    void collapsedModStaysCollapsedWhileSearching() {
         Set<String> collapsed = Set.of(ChecklistFilter.modKey("minecraft"));
         List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), options("casco", false, false, collapsed));
 
-        assertEquals(List.of("minecraft:iron_helmet"), itemIds(rows));
+        ChecklistRow.ModHeader minecraft = (ChecklistRow.ModHeader) rows.get(0);
+        assertTrue(minecraft.collapsed());
+        assertTrue(itemIds(rows).isEmpty());
+    }
+
+    @Test
+    void collapsedSetStaysCollapsedWhileSearching() {
+        Set<String> collapsed = Set.of(ChecklistFilter.setKey("minecraft", new GearSet(GearCategory.ARMOR, "iron")));
+        List<ChecklistRow> rows = ChecklistFilter.build(CATALOG, store(), options("casco", false, false, collapsed));
+
+        ChecklistRow.SetHeader armor = (ChecklistRow.SetHeader) rows.get(1);
+        assertTrue(armor.collapsed());
+        assertTrue(itemIds(rows).isEmpty());
     }
 
     @Test

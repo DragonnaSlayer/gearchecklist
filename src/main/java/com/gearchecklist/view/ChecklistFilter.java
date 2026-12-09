@@ -33,7 +33,7 @@ public final class ChecklistFilter {
      * @param query             texto del buscador, con prefijos @ # $ (ver SearchQuery)
      * @param hideObtained      ocultar ítems con ✓
      * @param hideExcluded      ocultar ítems con ✗
-     * @param collapsedKeys     cabeceras plegadas; se ignoran mientras hay búsqueda
+     * @param collapsedKeys     cabeceras plegadas; se respetan también mientras hay búsqueda
      * @param category          categoría activa; nulo significa todas
      * @param piece             pieza activa; nulo significa todas
      * @param status            qué estados mostrar
@@ -95,7 +95,6 @@ public final class ChecklistFilter {
 
     public static List<ChecklistRow> build(Catalog catalog, ProgressStore store, Options options) {
         SearchQuery search = SearchQuery.parse(options.query());
-        boolean searching = !search.isEmpty();
         List<ModBlock> mods = new ArrayList<>();
 
         for (Map.Entry<String, Map<GearSet, List<CatalogEntry>>> mod : catalog.byMod().entrySet()) {
@@ -126,7 +125,7 @@ public final class ChecklistFilter {
                     visibleIds.add(entry.id());
                 }
                 ProgressSummary setSummary = ProgressSummary.of(setStatuses);
-                boolean setCollapsed = !searching && options.collapsedKeys().contains(setKey(modId, set.getKey()));
+                boolean setCollapsed = options.collapsedKeys().contains(setKey(modId, set.getKey()));
 
                 List<ChecklistRow> rows = new ArrayList<>();
                 rows.add(new ChecklistRow.SetHeader(modId, set.getKey(),
@@ -150,7 +149,7 @@ public final class ChecklistFilter {
             if (setOrder != null) {
                 sets.sort(setOrder);
             }
-            boolean modCollapsed = !searching && options.collapsedKeys().contains(modKey(modId));
+            boolean modCollapsed = options.collapsedKeys().contains(modKey(modId));
             String name = modName == null ? modId : modName;
             mods.add(new ModBlock(modId, name, TextNormalizer.normalize(name) + " " + modId,
                     modSummary, modCollapsed, sets));

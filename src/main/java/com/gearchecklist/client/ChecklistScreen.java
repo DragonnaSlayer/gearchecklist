@@ -713,6 +713,7 @@ public final class ChecklistScreen extends Screen {
     private void openModTree(String modId) {
         viewMode = ViewMode.TREE;
         scrollY = 0;
+        collapsed.remove(ChecklistFilter.modKey(modId));
         search.setValue("@" + modId);
         rebuild();
     }
