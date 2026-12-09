@@ -17,8 +17,11 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +29,8 @@ import java.util.Optional;
 
 /**
  * Progreso activo. Se carga al entrar a un mundo o servidor y se guarda al salir
- * y cada 30 segundos mientras haya cambios. Cada mundo y cada jugador tienen su propio archivo.
+ * y cada 30 segundos mientras haya cambios. Cada archivo guarda a qué mundo pertenece:
+ * si un archivo es de otro mundo, no se usa y se abre uno propio para este.
  */
 public final class ChecklistSession {
 
@@ -39,9 +43,15 @@ public final class ChecklistSession {
     private final NearCompletionTracker nearTracker = new NearCompletionTracker();
     private Level level;
     private Path file;
+    private String identity;
+    private String scopeName = "";
     private long lastSave;
     private long trackedRevision = -1L;
     private long trackedNearRevision = -1L;
+
+    /** Destino de una sesión: carpeta lógica, identidad del mundo y archivo. */
+    private record Target(String scope, String identity, Path file) {
+    }
 
     private ChecklistSession() {
     }
@@ -65,6 +75,11 @@ public final class ChecklistSession {
 
     public boolean isActive() {
         return level != null;
+    }
+
+    /** Nombre de la carpeta de progreso que usa esta sesión. Vacío si no hay sesión. */
+    public String sourceLabel() {
+        return isActive() ? scopeName : "";
     }
 
     public ProgressSummary summary() {
@@ -91,7 +106,7 @@ public final class ChecklistSession {
             if (isActive()) {
                 stop();
             }
-            Optional<Path> target = resolveFile(mc);
+            Optional<Target> target = resolveTarget(mc);
             if (target.isPresent()) {
                 start(mc, target.get());
                 started = true;
@@ -148,7 +163,7 @@ public final class ChecklistSession {
             return;
         }
         try {
-            ProgressFile.write(file, store.persistable());
+            ProgressFile.write(file, store.persistable(), identity);
             store.markClean();
         } catch (IOException e) {
             GearChecklist.LOGGER.error("No se pudo guardar el checklist en {}", file, e);
@@ -162,12 +177,11 @@ public final class ChecklistSession {
             return null;
         }
         flush();
-        String base = file.getFileName().toString().replace(".json", "");
-        Path copy = file.resolveSibling(base + "-respaldo-" + System.currentTimeMillis() + ".json");
+        Path copy = file.resolveSibling(baseName(file) + "-respaldo-" + System.currentTimeMillis() + ".json");
         if (Files.exists(file)) {
             Files.copy(file, copy);
         } else {
-            ProgressFile.write(copy, store.persistable());
+            ProgressFile.write(copy, store.persistable(), identity);
         }
         return copy;
     }
@@ -179,18 +193,27 @@ public final class ChecklistSession {
         }
         store.load(Map.of());
         try {
-            ProgressFile.write(file, Map.of());
+            ProgressFile.write(file, Map.of(), identity);
         } catch (IOException e) {
             GearChecklist.LOGGER.error("No se pudo borrar el progreso en {}", file, e);
         }
     }
 
-    private void start(Minecraft mc, Path target) {
+    private void start(Minecraft mc, Target target) {
         level = mc.level;
-        file = target;
-        GearChecklist.LOGGER.info("Checklist: progreso de esta sesión en {}", file);
+        identity = target.identity();
+        scopeName = target.scope();
+        file = target.file();
         try {
-            store.load(ProgressFile.read(file));
+            ProgressFile.Loaded loaded = ProgressFile.read(file);
+            if (loaded.identity() != null && !loaded.identity().equals(identity)) {
+                Path own = file.resolveSibling(baseName(file) + "-" + shortHash(identity) + ".json");
+                GearChecklist.LOGGER.warn("Checklist: {} es de otro mundo; se usa {}", file, own);
+                file = own;
+                loaded = ProgressFile.read(file);
+            }
+            GearChecklist.LOGGER.info("Checklist: progreso de esta sesión en {} ({})", file, identity);
+            store.load(loaded.entries());
         } catch (IOException | RuntimeException e) {
             GearChecklist.LOGGER.error("Archivo de checklist dañado; se respalda y se empieza limpio: {}", file, e);
             backupBrokenFile();
@@ -203,6 +226,8 @@ public final class ChecklistSession {
         flush();
         level = null;
         file = null;
+        identity = null;
+        scopeName = "";
         store.load(Map.of());
     }
 
@@ -216,30 +241,55 @@ public final class ChecklistSession {
         }
     }
 
-    /** config/gearchecklist/progress/&lt;mundo o servidor&gt;/&lt;uuid del jugador&gt;.json */
-    private static Optional<Path> resolveFile(Minecraft mc) {
+    /**
+     * Carpeta y archivo de este mundo o servidor. Vacío si Minecraft todavía no entrega cuál es;
+     * en ese caso no se carga nada y se reintenta en el siguiente tick.
+     */
+    private static Optional<Target> resolveTarget(Minecraft mc) {
         if (mc.player == null) {
             return Optional.empty();
         }
-        String scope;
         MinecraftServer server = mc.getSingleplayerServer();
         ServerData remote = mc.getCurrentServer();
+        String scope;
+        String identityText;
         if (server != null) {
-            Path worldPath = server.getWorldPath(LevelResource.ROOT);
+            Path worldPath = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
             scope = "mundo-" + clean(String.valueOf(worldPath.getFileName()));
+            identityText = "mundo:" + worldPath;
         } else if (remote != null && remote.ip != null) {
             scope = "servidor-" + clean(remote.ip);
+            identityText = "servidor:" + remote.ip + "|" + remote.name;
         } else {
             return Optional.empty();
         }
-        return Optional.of(FMLPaths.CONFIGDIR.get()
+        Path path = FMLPaths.CONFIGDIR.get()
                 .resolve("gearchecklist")
                 .resolve("progress")
                 .resolve(scope)
-                .resolve(mc.player.getUUID() + ".json"));
+                .resolve(mc.player.getUUID() + ".json");
+        return Optional.of(new Target(scope, identityText, path));
+    }
+
+    private static String baseName(Path path) {
+        return path.getFileName().toString().replace(".json", "");
     }
 
     private static String clean(String raw) {
         return raw.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    /** Cuatro bytes del SHA-256 en hexadecimal: un sufijo corto y estable para cada identidad. */
+    private static String shortHash(String text) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < 4; i++) {
+                out.append(String.format("%02x", digest[i] & 0xff));
+            }
+            return out.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return Integer.toHexString(text.hashCode());
+        }
     }
 }

@@ -523,6 +523,12 @@ public final class ChecklistScreen extends Screen {
         String counter = Component.translatable("gui.gearchecklist.counter",
                 visibleItems, totalItems, first, last, rows.size()).getString();
         g.drawString(font, counter, l.left() + PAD, l.footerY() + 7, SUBTLE, false);
+        String source = session.sourceLabel();
+        int sourceX = l.left() + PAD + font.width(counter) + 12;
+        int sourceMax = l.right() - PAD - 24 - sourceX;
+        if (!source.isEmpty() && sourceMax > 30) {
+            g.drawString(font, font.plainSubstrByWidth(source, sourceMax), sourceX, l.footerY() + 7, DIM, false);
+        }
 
         Pill help = new Pill(l.right() - PAD - 18, l.footerY() + 3, 18, PILL_H, "?", helpOpen, this::toggleHelp);
         pills.add(help);
