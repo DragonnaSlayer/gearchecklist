@@ -87,5 +87,10 @@
   "gui.gearchecklist.help.sort": "Sort: left click next, right click previous",
   "gui.gearchecklist.help.recipe": "Recipe: opens JEI or the built-in recipe",
   "gui.gearchecklist.view.tree_short": "Tree",
-  "gui.gearchecklist.view.mods_short": "Mods"
+  "gui.gearchecklist.view.mods_short": "Mods",
+  "gui.gearchecklist.opt.items": "New item alert",
+  "gui.gearchecklist.achievement.item": "New item",
+  "gui.gearchecklist.achievement.items": "New items",
+  "gui.gearchecklist.achievement.count": "%s items",
+  "gui.gearchecklist.opt.keep_search": "Keep last search"
 }

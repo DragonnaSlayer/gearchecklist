@@ -1,9 +1,9 @@
 package com.gearchecklist.client;
 
-import com.gearchecklist.catalog.CatalogEntry;
 import com.gearchecklist.domain.GearCategory;
 import com.gearchecklist.view.CompletionTracker;
 import com.gearchecklist.view.NearCompletionTracker;
+import com.gearchecklist.view.ObtainedTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +27,23 @@ public final class AchievementToasts {
             String subtitle = set ? setLabel(done.category(), done.material()) : done.modName();
             Minecraft.getInstance().getToasts().addToast(
                     new AchievementToast(title, subtitle, icon(done.iconId())));
+        }
+    }
+
+    /** Una placa por ítem nuevo; si son más de tres a la vez, un solo resumen para no saturar la pantalla. */
+    public static void showObtained(List<ObtainedTracker.Obtained> items) {
+        if (items.isEmpty()) {
+            return;
+        }
+        if (items.size() > 3) {
+            String subtitle = Component.translatable("gui.gearchecklist.achievement.count", items.size()).getString();
+            Minecraft.getInstance().getToasts().addToast(
+                    new AchievementToast(tr("gui.gearchecklist.achievement.items"), subtitle, icon(items.get(0).itemId())));
+            return;
+        }
+        for (ObtainedTracker.Obtained item : items) {
+            Minecraft.getInstance().getToasts().addToast(
+                    new AchievementToast(tr("gui.gearchecklist.achievement.item"), item.name(), icon(item.itemId())));
         }
     }
 

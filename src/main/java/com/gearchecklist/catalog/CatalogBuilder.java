@@ -20,8 +20,8 @@ import java.util.Set;
 
 /**
  * Recorre el registro de ítems y arma el catálogo de equipo.
- * Un ítem que falle al leerse se omite y se registra. Si la opción de pestañas creativas
- * está activa pero no se pueden leer las pestañas, se usan todos los ítems.
+ * Aplica las exclusiones de la configuración y, si está activa, solo las pestañas creativas.
+ * Un ítem que falle al leerse se omite y se registra.
  */
 public final class CatalogBuilder {
 
@@ -30,12 +30,16 @@ public final class CatalogBuilder {
 
     public static Catalog build() {
         Set<String> creative = ChecklistConfig.ONLY_CREATIVE_TABS.get() ? creativeIds() : Set.of();
+        Set<String> excludedItems = new HashSet<>(ChecklistConfig.EXCLUDED_ITEMS.get());
+        Set<String> excludedMods = new HashSet<>(ChecklistConfig.EXCLUDED_MODS.get());
         List<CatalogEntry> entries = new ArrayList<>();
         int skipped = 0;
         for (Item item : ForgeRegistries.ITEMS.getValues()) {
             try {
                 CatalogEntry entry = toEntry(item);
-                if (entry != null && (creative.isEmpty() || creative.contains(entry.id()))) {
+                if (entry != null
+                        && !Exclusions.isExcluded(entry.id(), entry.modId(), excludedItems, excludedMods)
+                        && (creative.isEmpty() || creative.contains(entry.id()))) {
                     entries.add(entry);
                 }
             } catch (RuntimeException e) {

@@ -87,5 +87,10 @@
   "gui.gearchecklist.help.sort": "Orden: clic izq siguiente, der anterior",
   "gui.gearchecklist.help.recipe": "Receta: abre JEI o la receta propia",
   "gui.gearchecklist.view.tree_short": "Árbol",
-  "gui.gearchecklist.view.mods_short": "Mods"
+  "gui.gearchecklist.view.mods_short": "Mods",
+  "gui.gearchecklist.opt.items": "Aviso de ítem nuevo",
+  "gui.gearchecklist.achievement.item": "Ítem nuevo",
+  "gui.gearchecklist.achievement.items": "Ítems nuevos",
+  "gui.gearchecklist.achievement.count": "%s ítems",
+  "gui.gearchecklist.opt.keep_search": "Mantener la última búsqueda"
 }

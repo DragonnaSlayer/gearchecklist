@@ -170,7 +170,11 @@ public final class ChecklistScreen extends Screen {
         layout = computeLayout();
 
         search = new EditBox(font, 0, 0, 100, 18, Component.translatable("gui.gearchecklist.search"));
+        if (ChecklistOptions.keepSearch()) {
+            search.setValue(ChecklistOptions.lastSearch());
+        }
         search.setResponder(text -> {
+            ChecklistOptions.rememberSearch(text);
             scrollY = 0;
             rebuild();
         });
@@ -551,7 +555,7 @@ public final class ChecklistScreen extends Screen {
     private void drawOptionsPanel(GuiGraphics g, Layout l) {
         int x = l.right() - PAD - PANEL_W;
         int y = l.top() + 26;
-        int h = 160;
+        int h = 208;
         panelHits.clear();
         optionsBox = new Hit(x, y, PANEL_W, h, null);
         g.fill(x, y, x + PANEL_W, y + h, CARD_EDGE);
@@ -566,6 +570,10 @@ public final class ChecklistScreen extends Screen {
         row = toggleRow(g, x, row, tr("gui.gearchecklist.craftable"), craftableOnly, this::toggleCraftable);
         row = toggleRow(g, x, row, tr("gui.gearchecklist.opt.near"), ChecklistOptions.nearToasts(),
                 this::toggleNearToasts);
+        row = toggleRow(g, x, row, tr("gui.gearchecklist.opt.items"), ChecklistOptions.itemToasts(),
+                this::toggleItemToasts);
+        row = toggleRow(g, x, row, tr("gui.gearchecklist.opt.keep_search"), ChecklistOptions.keepSearch(),
+                this::toggleKeepSearch);
         g.fill(x + 10, row + 3, x + PANEL_W - 10, row + 4, SEG_BORDER);
         row += 10;
         row = buttonRow(g, x, row, tr("gui.gearchecklist.backup"), false, this::onBackupClicked, null);
@@ -928,6 +936,14 @@ public final class ChecklistScreen extends Screen {
 
     private void toggleNearToasts() {
         ChecklistOptions.setNearToasts(!ChecklistOptions.nearToasts());
+    }
+
+    private void toggleItemToasts() {
+        ChecklistOptions.setItemToasts(!ChecklistOptions.itemToasts());
+    }
+
+    private void toggleKeepSearch() {
+        ChecklistOptions.setKeepSearch(!ChecklistOptions.keepSearch());
     }
 
     /** Con JEI instalado, abre sus recetas; si no, muestra la ventana propia. */

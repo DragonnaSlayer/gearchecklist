@@ -2,7 +2,9 @@ package com.gearchecklist.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
-/** Opciones del cliente. Se editan en config/gearchecklist-client.toml. */
+import java.util.List;
+
+/** Opciones del cliente. Se editan en config/gearchecklist-client.toml. Los cambios de listas requieren reiniciar. */
 public final class ChecklistConfig {
 
     public static final ForgeConfigSpec SPEC;
@@ -13,6 +15,10 @@ public final class ChecklistConfig {
     public static final ForgeConfigSpec.BooleanValue ONLY_CREATIVE_TABS;
     public static final ForgeConfigSpec.BooleanValue INVENTORY_BUTTON;
     public static final ForgeConfigSpec.BooleanValue NEAR_COMPLETION_TOASTS;
+    public static final ForgeConfigSpec.BooleanValue ITEM_TOASTS;
+    public static final ForgeConfigSpec.BooleanValue KEEP_SEARCH;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_ITEMS;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_MODS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -38,6 +44,18 @@ public final class ChecklistConfig {
         NEAR_COMPLETION_TOASTS = builder
                 .comment("Mostrar una placa cuando un set queda con un solo ítem por conseguir.")
                 .define("near_completion_toasts", true);
+        ITEM_TOASTS = builder
+                .comment("Mostrar una placa cada vez que se consigue un ítem nuevo.")
+                .define("obtained_item_toasts", true);
+        KEEP_SEARCH = builder
+                .comment("Al abrir el checklist, dejar la última búsqueda escrita en la barra de búsqueda.")
+                .define("keep_last_search", false);
+        EXCLUDED_ITEMS = builder
+                .comment("Ids de ítems que nunca se listan, por ejemplo \"darkermagic:whisper_staff\". Requiere reiniciar el juego.")
+                .<String>defineList("excluded_items", List.of(), o -> o instanceof String);
+        EXCLUDED_MODS = builder
+                .comment("Ids de mods que nunca se listan, por ejemplo \"jei\". Requiere reiniciar el juego.")
+                .<String>defineList("excluded_mods", List.of(), o -> o instanceof String);
         builder.pop();
         SPEC = builder.build();
     }

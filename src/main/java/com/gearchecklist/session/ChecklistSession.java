@@ -9,6 +9,7 @@ import com.gearchecklist.domain.ProgressSummary;
 import com.gearchecklist.persistence.ProgressFile;
 import com.gearchecklist.view.CompletionTracker;
 import com.gearchecklist.view.NearCompletionTracker;
+import com.gearchecklist.view.ObtainedTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.server.MinecraftServer;
@@ -41,6 +42,7 @@ public final class ChecklistSession {
     private final ProgressStore store = new ProgressStore();
     private final CompletionTracker tracker = new CompletionTracker();
     private final NearCompletionTracker nearTracker = new NearCompletionTracker();
+    private final ObtainedTracker obtainedTracker = new ObtainedTracker();
     private Level level;
     private Path file;
     private String identity;
@@ -48,6 +50,7 @@ public final class ChecklistSession {
     private long lastSave;
     private long trackedRevision = -1L;
     private long trackedNearRevision = -1L;
+    private long trackedObtainedRevision = -1L;
 
     /** Destino de una sesión: carpeta lógica, identidad del mundo y archivo. */
     private record Target(String scope, String identity, Path file) {
@@ -156,6 +159,25 @@ public final class ChecklistSession {
         }
         trackedNearRevision = store.revision();
         return nearTracker.poll(catalog(), store);
+    }
+
+    /**
+     * Ítems que acaban de conseguirse. Con prime = true solo toma la foto actual, sin avisar.
+     */
+    public List<ObtainedTracker.Obtained> checkObtained(boolean prime) {
+        if (!isActive()) {
+            return List.of();
+        }
+        if (prime) {
+            obtainedTracker.prime(catalog(), store);
+            trackedObtainedRevision = store.revision();
+            return List.of();
+        }
+        if (store.revision() == trackedObtainedRevision) {
+            return List.of();
+        }
+        trackedObtainedRevision = store.revision();
+        return obtainedTracker.poll(catalog(), store);
     }
 
     public void flush() {

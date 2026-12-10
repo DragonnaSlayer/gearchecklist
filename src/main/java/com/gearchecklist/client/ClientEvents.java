@@ -7,6 +7,7 @@ import com.gearchecklist.domain.AutoDetection;
 import com.gearchecklist.session.ChecklistSession;
 import com.gearchecklist.view.CompletionTracker;
 import com.gearchecklist.view.NearCompletionTracker;
+import com.gearchecklist.view.ObtainedTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
@@ -54,6 +55,10 @@ public final class ClientEvents {
         List<NearCompletionTracker.Near> near = session.checkNear(started);
         if (ChecklistOptions.nearToasts()) {
             AchievementToasts.showNear(near);
+        }
+        List<ObtainedTracker.Obtained> obtained = session.checkObtained(started);
+        if (ChecklistOptions.itemToasts()) {
+            AchievementToasts.showObtained(obtained);
         }
     }
 }
