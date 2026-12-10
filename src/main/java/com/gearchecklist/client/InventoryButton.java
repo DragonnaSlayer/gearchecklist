@@ -3,10 +3,13 @@ package com.gearchecklist.client;
 import com.gearchecklist.GearChecklist;
 import com.gearchecklist.config.ChecklistConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.ImageButton;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.StateSwitchingButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
@@ -15,7 +18,8 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * Botón del checklist en el inventario, a la derecha del botón del libro de recetas.
- * Usa la misma textura que ese botón y sigue su posición cuando el libro se abre o se cierra.
+ * Cuadro gris con el icono del checklist (textures/gui/checklist_icon.png).
+ * Sigue la posición del botón de recetas cuando el libro se abre o se cierra.
  */
 @Mod.EventBusSubscriber(modid = GearChecklist.MOD_ID, value = Dist.CLIENT)
 public final class InventoryButton {
@@ -27,9 +31,10 @@ public final class InventoryButton {
     private static final int SIZE_W = 20;
     private static final int SIZE_H = 18;
     private static final int GAP = 2;
-    private static final ResourceLocation RECIPE_TEXTURE = new ResourceLocation("textures/gui/recipe_button.png");
+    private static final ResourceLocation ICON =
+            new ResourceLocation(GearChecklist.MOD_ID, "textures/gui/checklist_icon.png");
 
-    private static ImageButton current;
+    private static Icon current;
 
     private InventoryButton() {
     }
@@ -43,11 +48,8 @@ public final class InventoryButton {
         Minecraft mc = Minecraft.getInstance();
         int left = (mc.getWindow().getGuiScaledWidth() - PANEL_WIDTH) / 2;
         int top = (mc.getWindow().getGuiScaledHeight() - PANEL_HEIGHT) / 2;
-        ImageButton button = new ImageButton(left + RECIPE_X + SIZE_W + GAP, top + RECIPE_Y,
-                SIZE_W, SIZE_H, 152, 41, 18, RECIPE_TEXTURE,
-                b -> mc.setScreen(new ChecklistScreen()));
-        current = button;
-        event.addListener(button);
+        current = new Icon(left + RECIPE_X + SIZE_W + GAP, top + RECIPE_Y, () -> mc.setScreen(new ChecklistScreen()));
+        event.addListener(current);
     }
 
     @SubscribeEvent
@@ -61,6 +63,38 @@ public final class InventoryButton {
                 current.setY(recipe.getY());
                 return;
             }
+        }
+    }
+
+    /** Cuadro gris con el icono; se resalta al pasar el mouse. */
+    private static final class Icon extends AbstractWidget {
+
+        private final Runnable action;
+
+        Icon(int x, int y, Runnable action) {
+            super(x, y, SIZE_W, SIZE_H, Component.translatable("gui.gearchecklist.title"));
+            this.action = action;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            int x = getX();
+            int y = getY();
+            boolean hover = isHoveredOrFocused();
+            g.fill(x, y, x + width, y + height, 0xFF000000);
+            g.fill(x + 1, y + 1, x + width - 1, y + height - 1, hover ? 0xFFA8A8A8 : 0xFF8B8B8B);
+            g.fill(x + 1, y + 1, x + width - 1, y + 2, 0xFFFFFFFF);
+            g.blit(ICON, x + 2, y + 1, 0, 0, 16, 16, 16, 16);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            // Sin texto extra para el lector de pantalla.
+        }
+
+        @Override
+        public void onClick(double mouseX, double mouseY) {
+            action.run();
         }
     }
 }
